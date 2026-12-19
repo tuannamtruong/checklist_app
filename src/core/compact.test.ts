@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest';
 import { compactOps, compactionDue, treeBytes } from './compact';
 import {
   createLastChild,
+  setMinutes,
+  tickCalendar,
   moveTo,
   remove,
   restore,
@@ -22,7 +24,7 @@ import {
 import { foldOps } from './materialise';
 import { allOps, opVectors, type DeviceOps } from './merge';
 import { Replica, random, settle } from './test-support';
-import { AGENDA, ROOT, TIMELY, type Kind, type NodeId, type Op, type ParentId } from './types';
+import { AGENDA, CALENDAR, ROOT, TIMELY, type Kind, type NodeId, type Op, type ParentId } from './types';
 
 const SEED = Number(process.env['SEED'] ?? 20_260_819);
 
@@ -282,5 +284,24 @@ describe('a superseded period — R-2', () => {
     expect(after.length).toBeLessThan(before.length);
     expect(foldOps(after)).toEqual(foldOps(before));
     expect(foldOps(after)[plants]!.every).toBe('5d');
+  });
+});
+
+describe('a superseded duration and tick — W-5, W-6', () => {
+  it('is dropped like any other field this device overwrote, and the fold is identical', () => {
+    const replica = new Replica('aaaa0001', 1_000);
+    const swim = replica.run((tree, ctx) =>
+      createLastChild(tree, ctx, CALENDAR, { title: 'Swim', day: '2026-12-22', every: '7d' }),
+    )[0]!.id;
+    replica.at(2_000).run((tree, ctx) => setMinutes(tree, ctx, swim, 30));
+    replica.at(3_000).run((tree, ctx) => setMinutes(tree, ctx, swim, 45));
+    replica.at(4_000).run((tree, ctx) => tickCalendar(tree, ctx, swim));
+    replica.at(5_000).run((tree, ctx) => tickCalendar(tree, ctx, swim));
+
+    const before = replica.own;
+    const after = compactOps(before);
+    expect(after.length).toBeLessThan(before.length);
+    expect(foldOps(after)).toEqual(foldOps(before));
+    expect(foldOps(after)[swim]!.minutes).toBe(45);
   });
 });

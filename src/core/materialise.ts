@@ -40,6 +40,8 @@ function created(op: Extract<Op, { op: 'create' }>): Node {
     // R-2. Null here as well: the page that creates a timely row is what gives
     // it a period, in the `set` that follows the create — exactly as a day is.
     every: null,
+    minutes: null,
+    ticked: null,
     order: op.order,
     orderBy: op.dev,
     deleted: false,
@@ -83,6 +85,8 @@ function nodeAfter(existing: Node | undefined, op: Op): Node | undefined {
       if (op.priority !== undefined) next.priority = op.priority;
       if (op.day !== undefined) next.day = op.day;
       if (op.every !== undefined) next.every = op.every;
+      if (op.minutes !== undefined) next.minutes = op.minutes;
+      if (op.ticked !== undefined) next.ticked = op.ticked;
       if (op.kind !== undefined) {
         next.kind = op.kind;
         // A row turned into a note or a task owes the editor a body to open

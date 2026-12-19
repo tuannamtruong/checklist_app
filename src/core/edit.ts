@@ -11,6 +11,7 @@ import type { ConflictField, FieldValue } from './conflicts';
 import { keyBetween } from './order';
 import { cleanTags, sameTags } from './tags';
 import { dayKey } from './agenda';
+import { isMinutes, isTickedOn, occurrenceOf } from './calendar';
 import { isDue, nextDue, parsePeriod, periodOf } from './timely';
 import {
   childrenOf,
@@ -21,6 +22,7 @@ import {
   type ResolvedTree,
 } from './tree';
 import {
+  CALENDAR,
   isRoot,
   KINDS,
   PRIORITIES,
@@ -113,8 +115,14 @@ export function createSiblingBelow(
   const siblings = siblingNodes(tree, parent);
   const index = siblings.findIndex((node) => node.id === id);
   if (index === -1) return [];
+  // W-10's reason, and G-5's: a row typed under a Friday activity is a Friday
+  // activity, and one typed under a Tomorrow item is in Tomorrow. Null on every
+  // row in the tree, so there it changes nothing.
+  const sibling = siblings[index]!;
   return createAt(ctx, parent, keyAfter(siblings, index), {
-    kind: siblings[index]!.kind,
+    kind: sibling.kind,
+    day: sibling.day,
+    every: sibling.every,
     ...options,
   });
 }
@@ -317,6 +325,57 @@ export function tickTimely(tree: ResolvedTree, ctx: EditContext, id: NodeId): Op
   return setDay(tree, ctx, id, isDue(node, now) ? nextDue(now, periodOf(node)) : dayKey(now));
 }
 
+/** W-5. A duration in minutes, or null to clear one. */
+export function setMinutes(
+  tree: ResolvedTree,
+  ctx: EditContext,
+  id: NodeId,
+  minutes: number | null,
+): Op[] {
+  const node = tree.nodes[id];
+  if (!isWritable(node) || node.minutes === minutes) return [];
+  if (minutes !== null && !isMinutes(minutes)) return [];
+  return [{ op: 'set', id, minutes, ...stamp(ctx) }];
+}
+
+/** W-6, and the C-1 restore of it. */
+export function setTicked(
+  tree: ResolvedTree,
+  ctx: EditContext,
+  id: NodeId,
+  ticked: string | null,
+): Op[] {
+  const node = tree.nodes[id];
+  if (!isWritable(node) || node.ticked === ticked) return [];
+  return [{ op: 'set', id, ticked, ...stamp(ctx) }];
+}
+
+/**
+ * W-6 and W-9: the box on a calendar row. Ticking writes the date of the
+ * occurrence on screen, never `done`, so the row stays where it is; unticking
+ * writes null. Next week's occurrence is another date, so the tick lapses with
+ * nothing written.
+ */
+export function tickCalendar(tree: ResolvedTree, ctx: EditContext, id: NodeId): Op[] {
+  const node = tree.nodes[id];
+  if (!isWritable(node) || node.kind !== 'task') return [];
+  const now = ctx.now();
+  return setTicked(tree, ctx, id, isTickedOn(node, now) ? null : occurrenceOf(node, now));
+}
+
+/**
+ * W-10. Which day an activity is on, and the tick cleared in the same op: a
+ * ticked one-time activity occurs on its `ticked` date, so moving it without
+ * clearing would leave it where it was.
+ */
+export function setCalendarDay(tree: ResolvedTree, ctx: EditContext, id: NodeId, day: string): Op[] {
+  const node = tree.nodes[id];
+  if (!isWritable(node) || (node.day === day && node.ticked === null)) return [];
+  const op: Op = { op: 'set', id, day, ...stamp(ctx) };
+  if (node.ticked !== null) op.ticked = null;
+  return [op];
+}
+
 /**
  * What the flag on the row does: one control, four states, highest first —
  * requirements.md §4.1. A menu of four entries would teach nothing this does not.
@@ -386,6 +445,10 @@ export function restoreValue(
     // rate the other device asked for, and it is the same `set` as setting one.
     case 'every':
       return typeof value === 'string' || value === null ? setEvery(tree, ctx, id, value) : [];
+    case 'minutes':
+      return typeof value === 'number' || value === null ? setMinutes(tree, ctx, id, value) : [];
+    case 'ticked':
+      return typeof value === 'string' || value === null ? setTicked(tree, ctx, id, value) : [];
     case 'parent':
       return [];
   }
@@ -476,9 +539,13 @@ export function canMoveTo(tree: ResolvedTree, id: NodeId, newParent: ParentId): 
   // them: what is in Today was put there by hand and is not a row of any folder,
   // and a chore that repeats is not a row of one either.
   if (rootOf(tree, id) !== rootOf(tree, newParent)) return false;
-  // R-1. Timely is one level deep, so no timely row holds anything — a chore
-  // nested under a chore is a question about which of the two a tick belongs to.
-  if (!isRoot(newParent) && rootOf(tree, newParent) === TIMELY) return false;
+  // R-1 and W-1. Timely and Calendar are one level deep, so no row in either
+  // holds anything — a chore nested under a chore is a question about which of
+  // the two a tick belongs to.
+  if (!isRoot(newParent)) {
+    const root = rootOf(tree, newParent);
+    if (root === TIMELY || root === CALENDAR) return false;
+  }
   return !isAncestorOrSelf(tree, id, newParent);
 }
 

@@ -14,12 +14,13 @@
 // the winner, so the row disappears — which is why the buttons on it are
 // ordinary edits rather than a resolution protocol.
 
+import { formatMinutes } from './calendar';
 import { compareOps } from './materialise';
 import { opVectors, type DeviceOps } from './merge';
 import { concurrent } from './sclock';
 import { parsePeriod, periodLabel } from './timely';
 import type { ResolvedTree } from './tree';
-import { AGENDA, ROOT, TIMELY, type DeviceId, type NodeId, type Op, type ParentId } from './types';
+import { AGENDA, CALENDAR, ROOT, TIMELY, type DeviceId, type NodeId, type Op, type ParentId } from './types';
 
 /** The fields two devices can write independently. */
 export type ConflictField =
@@ -32,14 +33,16 @@ export type ConflictField =
   | 'tags'
   | 'priority'
   | 'day'
-  | 'every';
+  | 'every'
+  | 'minutes'
+  | 'ticked';
 
 /**
  * A-3 widened this: a tag set is one value, so the value a race dropped can be
  * a list — past_decision.md §10. It is compared by identity nowhere; `sameValue`
  * is what asks whether two writes agreed.
  */
-export type FieldValue = string | boolean | null | readonly string[];
+export type FieldValue = string | number | boolean | null | readonly string[];
 
 interface ConflictBase {
   /** Stable across cycles, because it is derived from the ops — the dismissal key. */
@@ -97,6 +100,8 @@ function writesOf(op: Op): readonly (readonly [ConflictField, FieldValue])[] {
   if (op.priority !== undefined) writes.push(['priority', op.priority]);
   if (op.day !== undefined) writes.push(['day', op.day]);
   if (op.every !== undefined) writes.push(['every', op.every]);
+  if (op.minutes !== undefined) writes.push(['minutes', op.minutes]);
+  if (op.ticked !== undefined) writes.push(['ticked', op.ticked]);
   return writes;
 }
 
@@ -255,6 +260,10 @@ export function describeField(field: ConflictField): string {
       return 'day';
     case 'every':
       return 'repeat';
+    case 'minutes':
+      return 'duration';
+    case 'ticked':
+      return 'tick';
   }
 }
 
@@ -270,6 +279,7 @@ export function describeValue(field: ConflictField, value: FieldValue, tree: Res
   if (field === 'parent') {
     if (value === AGENDA) return 'Today or Tomorrow';
     if (value === TIMELY) return 'Timely';
+    if (value === CALENDAR) return 'Calendar';
     if (value === ROOT || typeof value !== 'string') return 'the top level';
     return tree.nodes[value]?.title || 'an untitled row';
   }
@@ -278,6 +288,9 @@ export function describeValue(field: ConflictField, value: FieldValue, tree: Res
     const period = parsePeriod(typeof value === 'string' ? value : null);
     return period === null ? 'no repeat' : periodLabel(period);
   }
+  // W-5 and W-6, in the words the row uses.
+  if (field === 'minutes') return typeof value === 'number' ? formatMinutes(value) : 'no duration';
+  if (field === 'ticked') return typeof value === 'string' ? `ticked for ${value}` : 'not ticked';
   if (value === null || value === '') return 'empty';
   return String(value);
 }

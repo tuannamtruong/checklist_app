@@ -8,7 +8,7 @@ import {
   LOG_VERSION,
   type LogHeader,
 } from './op-log';
-import { AGENDA, ROOT, TIMELY, type Op } from './types';
+import { AGENDA, CALENDAR, ROOT, TIMELY, type Op } from './types';
 
 const DEV = 'aaaa0001';
 const header: LogHeader = { v: LOG_VERSION, dev: DEV, clock: { [DEV]: 3, bbbb0002: 4 } };
@@ -93,6 +93,28 @@ describe('the period on the wire — R-2', () => {
       expect(back.ops[0]).toMatchObject({ title: 'Plants' });
       expect(back.ops[0]).not.toHaveProperty('every');
       expect(back.skipped).toBe(0);
+    }
+  });
+});
+
+describe('duration and tick on the wire — W-5, W-6', () => {
+  const swim: Op[] = [
+    { op: 'create', id: 'n_3', parent: CALENDAR, kind: 'task', order: 'a1', c: 4, at: 400, dev: DEV },
+    { op: 'set', id: 'n_3', title: 'Swim', minutes: 45, ticked: '2026-12-22', c: 5, at: 500, dev: DEV },
+    { op: 'set', id: 'n_3', minutes: null, ticked: null, c: 6, at: 600, dev: DEV },
+  ];
+
+  it('survives a round trip, fourth root and all', () => {
+    expect(decodeLog(encodeLog(header, swim))!.ops).toEqual(swim);
+  });
+
+  it('drops a value it cannot read, rather than the line carrying it', () => {
+    for (const [minutes, ticked] of [[0, 'Tuesday'], [1441, '2026-12'], ['45', 5]]) {
+      const line = JSON.stringify({ op: 'set', id: 'n_3', title: 'Swim', minutes, ticked, c: 5, at: 500 });
+      const back = decodeLog(`${JSON.stringify(header)}\n${line}\n`)!;
+      expect(back.ops[0]).toMatchObject({ title: 'Swim' });
+      expect(back.ops[0]).not.toHaveProperty('minutes');
+      expect(back.ops[0]).not.toHaveProperty('ticked');
     }
   });
 });

@@ -46,6 +46,8 @@ function keysOf(op: Op): string[] {
       if (op.priority !== undefined) keys.push(`${op.id}:priority`);
       if (op.day !== undefined) keys.push(`${op.id}:day`);
       if (op.every !== undefined) keys.push(`${op.id}:every`);
+      if (op.minutes !== undefined) keys.push(`${op.id}:minutes`);
+      if (op.ticked !== undefined) keys.push(`${op.id}:ticked`);
       return keys;
     }
   }
@@ -85,6 +87,14 @@ function trimmedSet(op: SetOp, keeps: (key: string) => boolean): SetOp | null {
   }
   if (op.every !== undefined && keeps(`${op.id}:every`)) {
     kept.every = op.every;
+    any = true;
+  }
+  if (op.minutes !== undefined && keeps(`${op.id}:minutes`)) {
+    kept.minutes = op.minutes;
+    any = true;
+  }
+  if (op.ticked !== undefined && keeps(`${op.id}:ticked`)) {
+    kept.ticked = op.ticked;
     any = true;
   }
   return any ? kept : null;

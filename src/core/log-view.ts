@@ -10,9 +10,11 @@
 // this device's file, so the ops here are the survivors rather than the history.
 // The page says so; this module only reports what it was handed.
 
+import { formatMinutes } from './calendar';
 import { parsePeriod, periodLabel } from './timely';
 import {
   AGENDA,
+  CALENDAR,
   TIMELY,
   ROOT,
   type DeviceId,
@@ -55,6 +57,7 @@ function labelOfParent(parent: ParentId, nodes: NodeMap): string {
   if (parent === AGENDA) return 'Today or Tomorrow';
   // R-1. The third list, and the line that follows says the day it is next due.
   if (parent === TIMELY) return 'Timely';
+  if (parent === CALENDAR) return 'Calendar';
   return quote(nodes[parent]?.title ?? parent);
 }
 
@@ -88,6 +91,13 @@ function setDetail(op: Extract<Op, { op: 'set' }>): string {
   if (op.every !== undefined) {
     const period = parsePeriod(op.every);
     parts.push(period === null ? 'stopped repeating' : `repeats ${periodLabel(period)}`);
+  }
+  // W-5 and W-6.
+  if (op.minutes !== undefined) {
+    parts.push(op.minutes === null ? 'duration cleared' : `lasts ${formatMinutes(op.minutes)}`);
+  }
+  if (op.ticked !== undefined) {
+    parts.push(op.ticked === null ? 'un-ticked' : `ticked for ${op.ticked}`);
   }
   // An op that reached the file with nothing in it should be impossible — S-10
   // drops a no-op edit before it is written — so say what was seen rather than

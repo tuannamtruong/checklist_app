@@ -21,9 +21,9 @@ import {
   toggleDone,
   turnInto,
 } from './edit';
-import { setDay } from './edit';
+import { setDay, setMinutes } from './edit';
 import { Replica, settle } from './test-support';
-import { AGENDA, ROOT, TIMELY, type Kind, type NodeId } from './types';
+import { AGENDA, CALENDAR, ROOT, TIMELY, type Kind, type NodeId } from './types';
 
 function pair(): { a: Replica; b: Replica } {
   return { a: new Replica('aaaa0001', 1_000), b: new Replica('bbbb0002', 1_000) };
@@ -255,6 +255,30 @@ describe('the period two devices set for one chore — R-2', () => {
     a.at(3_000).run((tree, ctx) => restoreValue(tree, ctx, plants, 'every', rows[0]!.dropped));
     settle([a, b]);
     expect(b.tree.nodes[plants]!.every).toBe('3d');
+    expect(rowsOf(b)).toEqual([]);
+  });
+});
+
+describe('the duration two devices set for one activity — W-5', () => {
+  it('is an ordinary raced field: newest wins and the row offers the other one', () => {
+    const { a, b } = pair();
+    const swim = a.run((tree, ctx) =>
+      createLastChild(tree, ctx, CALENDAR, { title: 'Swim', day: '2026-12-22', every: '7d' }),
+    )[0]!.id;
+    b.pull(a);
+    a.at(2_000).run((tree, ctx) => setMinutes(tree, ctx, swim, 30));
+    b.at(2_001).run((tree, ctx) => setMinutes(tree, ctx, swim, 45));
+    settle([a, b]);
+
+    expect(a.tree.nodes[swim]!.minutes).toBe(45);
+    const rows = rowsOf(a).filter((row): row is FieldConflict => row.kind === 'field');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.field).toBe('minutes');
+    expect(describeValue('minutes', rows[0]!.dropped, a.tree)).toBe('30m');
+
+    a.at(3_000).run((tree, ctx) => restoreValue(tree, ctx, swim, 'minutes', rows[0]!.dropped));
+    settle([a, b]);
+    expect(b.tree.nodes[swim]!.minutes).toBe(30);
     expect(rowsOf(b)).toEqual([]);
   });
 });

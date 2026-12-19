@@ -9,6 +9,7 @@
 // three methods — so a write is always the whole file, and this module is the
 // only thing that spells one.
 
+import { isMinutes } from './calendar';
 import { cleanTags } from './tags';
 import { isPeriod } from './timely';
 import {
@@ -181,6 +182,14 @@ function parseOp(line: string, dev: DeviceId): Op | null {
       // a field the line did not write, rather than a line that did not parse.
       if (isPeriod(value['every']) || value['every'] === null) {
         op.every = value['every'] as string | null;
+      }
+      // W-5 and W-6, the same read again: a value out of shape is a field the
+      // line did not write.
+      if (isMinutes(value['minutes']) || value['minutes'] === null) {
+        op.minutes = value['minutes'] as number | null;
+      }
+      if (isDay(value['ticked']) || value['ticked'] === null) {
+        op.ticked = value['ticked'] as string | null;
       }
       return op;
     }

@@ -28,17 +28,26 @@ export const AGENDA = 'agenda';
  */
 export const TIMELY = 'timely';
 
-export type ParentId = NodeId | typeof ROOT | typeof AGENDA | typeof TIMELY;
+/**
+ * W-1. The fourth: Calendar's activities, a week of them divided by weekday.
+ * Like `timely` it holds tasks one level deep, and like it a tick never writes
+ * `done` — it writes `ticked`, the date of the occurrence ticked, so a weekly
+ * activity is unticked next week because the date stops matching.
+ * requirements.md §4.7.
+ */
+export const CALENDAR = 'calendar';
+
+export type ParentId = NodeId | typeof ROOT | typeof AGENDA | typeof TIMELY | typeof CALENDAR;
 
 /**
  * The parents that are not nodes. Every walk that climbs a parent chain stops
  * at one of these, and `resolveTree` must not read one as a node that failed to
  * arrive — a missing-parent repair would put an agenda item in the tree.
  */
-export const ROOTS: readonly ParentId[] = [ROOT, AGENDA, TIMELY];
+export const ROOTS: readonly ParentId[] = [ROOT, AGENDA, TIMELY, CALENDAR];
 
 export function isRoot(parent: ParentId): boolean {
-  return parent === ROOT || parent === AGENDA || parent === TIMELY;
+  return parent === ROOT || parent === AGENDA || parent === TIMELY || parent === CALENDAR;
 }
 
 /**
@@ -133,6 +142,14 @@ export interface Node {
    * carrying, which is the whole of R-5.
    */
   every: string | null;
+  /** W-5. A calendar activity's duration, 1–1440, and null on every other row. */
+  minutes: number | null;
+  /**
+   * W-6. The date of the calendar occurrence last ticked, `YYYY-MM-DD`, and null
+   * when none is. `core/calendar.ts` compares it with this week's occurrence, so
+   * last week's tick stops matching with nothing written — W-9.
+   */
+  ticked: string | null;
   /** Fractional index among siblings — T-2, sync-flow.md §5. */
   order: string;
   /** The device that minted `order`, and the sort tiebreak — sync-flow.md §5.3. */
@@ -187,8 +204,12 @@ export interface SetOp extends OpBase {
    * due rather than a tick that would take the row out of the list.
    */
   day?: string | null;
-  /** R-2. The repeat period of a timely item. */
+  /** R-2. The repeat period of a timely item; W-7's weekly-or-once of an activity. */
   every?: string | null;
+  /** W-5. */
+  minutes?: number | null;
+  /** W-6. */
+  ticked?: string | null;
 }
 
 export interface MoveOp extends OpBase {
