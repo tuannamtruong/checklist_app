@@ -19,6 +19,7 @@
   import { ThemeColours } from '../app/theme-colour.svelte';
   import { SidebarSize } from '../app/sidebar-size.svelte';
   import { SyncCadence } from '../app/sync-cadence';
+  import { perfLog, timedFolder } from '../app/perf-log.svelte';
   import { ViewState } from '../app/view-state.svelte';
   import { RowFocus } from './focus.svelte';
   import { panesFor } from './panes';
@@ -72,7 +73,7 @@
     // D-5. The device names itself here, on the one path that knows both the id
     // and the browser, and only if its own header carries no name already.
     const id = deviceId();
-    const opened = await Session.open(chosen.folder, id, suggestedDeviceName(id));
+    const opened = await Session.open(timedFolder(chosen.folder), id, suggestedDeviceName(id));
     session = opened;
     // The cycle runs against every folder, including the ones that reach no
     // other device: "is there a peer file here" is a question about the folder
@@ -193,6 +194,16 @@
     void session?.flush();
   }
 
+  /** PF-1, on the way out — never through the op log, and never its own timed write. */
+  function hidden(): void {
+    flush();
+    if (session && folder) {
+      perfLog.write(folder.folder, session.deviceId, session.perfContext).catch((error: unknown) => {
+        console.warn('perf log', error);
+      });
+    }
+  }
+
   function refresh(): void {
     now = Date.now();
     cadence?.refresh();
@@ -207,7 +218,7 @@
   onfocus={refresh}
   onkeydown={globalKey}
   onresize={() => view.setViewport(window.innerWidth)}
-  onvisibilitychange={() => (document.visibilityState === 'hidden' ? flush() : refresh())}
+  onvisibilitychange={() => (document.visibilityState === 'hidden' ? hidden() : refresh())}
 />
 
 {#if session && folder}

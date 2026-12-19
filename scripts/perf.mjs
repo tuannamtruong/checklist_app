@@ -16,6 +16,9 @@
  *   ... --rows 2000   how many rows to seed (default 800)
  *   ... --profile     sample the boot and name what it spent the time in
  *   ... --headed      watch it happen
+ *   ... --android     the phone: a slow fake folder bridge, 4x CPU throttle, a
+ *                     390x844 viewport, and the drawer tapped during a cycle —
+ *                     test.md §3.6
  */
 
 import { BASE_URL, buildIfNeeded, playwright, startPreview } from './lib/harness.mjs';
@@ -25,6 +28,7 @@ const headed = args.includes('--headed');
 const rows = Number(args[args.indexOf('--rows') + 1]) || 800;
 /** Sample the boot and print where the time actually went, rather than that it went. */
 const profiling = args.includes('--profile');
+const android = args.includes('--android');
 
 const DEVICE = '5eed0001';
 
@@ -33,7 +37,7 @@ const DEVICE = '5eed0001';
  * app reads at startup — the same shape `harness.seedLog` writes, at a size a
  * person reaches after a year rather than in a demo.
  */
-function bigLog(count) {
+function bigLog(count, device = DEVICE, prefix = '') {
   const start = Date.UTC(2026, 0, 1, 9, 0, 0);
   const lines = [];
   let counter = 0;
@@ -45,22 +49,23 @@ function bigLog(count) {
   let folder = null;
   for (let i = 0; i < count; i += 1) {
     if (i % 20 === 0) {
-      folder = `n_f${String(i).padStart(6, '0')}`;
+      folder = `n_${prefix}f${String(i).padStart(6, '0')}`;
       emit({ op: 'create', id: folder, parent: 'root', kind: 'folder', order: `a${i}` });
       emit({ op: 'set', id: folder, title: `Folder ${i / 20 + 1}` });
     }
-    const id = `n_r${String(i).padStart(6, '0')}`;
+    const id = `n_${prefix}r${String(i).padStart(6, '0')}`;
     emit({ op: 'create', id, parent: folder, kind: 'task', order: `a${i % 20}` });
     emit({ op: 'set', id, title: `Row ${i + 1} of the long tree` });
     // Every tenth row is edited again, which is what a log looks like after a
     // while and what compaction exists for.
     if (i % 10 === 0) emit({ op: 'set', id, title: `Row ${i + 1} of the long tree, edited` });
   }
-  emit({ op: 'create', id: 'n_note01', parent: 'root', kind: 'note', order: 'zz' });
-  emit({ op: 'set', id: 'n_note01', title: 'A note at the end' });
-  emit({ op: 'set', id: 'n_note01', body: 'Something to type into.' });
+  const note = `n_${prefix}note01`;
+  emit({ op: 'create', id: note, parent: 'root', kind: 'note', order: `zz${prefix}` });
+  emit({ op: 'set', id: note, title: 'A note at the end' });
+  emit({ op: 'set', id: note, body: 'Something to type into.' });
 
-  const header = JSON.stringify({ v: 1, dev: DEVICE, clock: { [DEVICE]: counter } });
+  const header = JSON.stringify({ v: 1, dev: device, clock: { [device]: counter } });
   return { ops: counter, text: [header, ...lines].join('\n') + '\n' };
 }
 
@@ -83,6 +88,50 @@ function selfTimes(profile) {
   }
   return [...total].sort((a, b) => b[1] - a[1]);
 }
+
+/**
+ * `window.AndroidFolder` and `AndroidFolderChannel` over an in-memory map, the
+ * way `MainActivity` injects them. Every answer is posted after a delay that
+ * grows with the files in the folder — a provider's shape — and the work is
+ * serialised as on the one executor. `__lists` counts the cycles.
+ */
+const FAKE_ANDROID = (seed) => {
+  const files = new Map(Object.entries(seed).map(([name, content]) => [name, { content, modified: 1 }]));
+  let clock = 2;
+  let busyUntil = 0;
+  const cost = () => 20 + 3 * files.size;
+  const answer = ({ id, m, name, content }) => {
+    if (m === 'list') {
+      window.__lists += 1;
+      const value = [...files].map(([n, f]) => ({ name: n, size: f.content.length, modified: f.modified }));
+      return { id, ok: true, value };
+    }
+    if (m === 'read') return { id, ok: true, value: files.get(name)?.content ?? null };
+    if (m === 'write') {
+      files.set(name, { content, modified: clock++ });
+      return { id, ok: true, value: null };
+    }
+    files.delete(name);
+    return { id, ok: true, value: null };
+  };
+  const channel = {
+    onmessage: null,
+    postMessage(data) {
+      const reply = JSON.stringify(answer(JSON.parse(data)));
+      const now = performance.now();
+      busyUntil = Math.max(busyUntil, now) + cost();
+      setTimeout(() => channel.onmessage?.({ data: reply }), busyUntil - now);
+    },
+  };
+  window.__lists = 0;
+  window.AndroidFolderChannel = channel;
+  window.AndroidFolder = {
+    hasFolder: () => true,
+    folderName: () => 'Checklist',
+    pickFolder: () => {},
+    request: () => {},
+  };
+};
 
 /** Long tasks, collected in the page and read back per phase. */
 const OBSERVE = () => {
@@ -112,18 +161,37 @@ async function main() {
   const server = await startPreview();
   const { chromium } = playwright();
   const browser = await chromium.launch({ headless: !headed });
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  await context.addInitScript(
-    ([device, text]) => {
-      const file = `checklist:folder:checklist.${device}.ops.jsonl`;
-      if (localStorage.getItem(file) !== null) return;
-      localStorage.setItem('checklist.device', device);
-      localStorage.setItem(file, text);
-    },
-    [DEVICE, log.text],
-  );
+  const context = await browser.newContext({
+    viewport: android ? { width: 390, height: 844 } : { width: 1280, height: 900 },
+  });
+  if (android) {
+    // The phone's folder: this device's log, two peers — one as large as the
+    // PC's 3 MB log — and a hundred picture names nothing draws.
+    const seed = {
+      [`checklist.${DEVICE}.ops.jsonl`]: log.text,
+      'checklist.5eed0002.ops.jsonl': bigLog(rows * 2, '5eed0002', 'p').text,
+      'checklist.5eed0003.ops.jsonl': bigLog(40, '5eed0003', 'q').text,
+    };
+    for (let i = 0; i < 100; i += 1) seed[`pictures/${String(i).padStart(32, '0')}.webp`] = '';
+    await context.addInitScript((device) => localStorage.setItem('checklist.device', device), DEVICE);
+    await context.addInitScript(FAKE_ANDROID, seed);
+  } else {
+    await context.addInitScript(
+      ([device, text]) => {
+        const file = `checklist:folder:checklist.${device}.ops.jsonl`;
+        if (localStorage.getItem(file) !== null) return;
+        localStorage.setItem('checklist.device', device);
+        localStorage.setItem(file, text);
+      },
+      [DEVICE, log.text],
+    );
+  }
   await context.addInitScript(OBSERVE);
   const page = await context.newPage();
+  if (android) {
+    const throttle = await context.newCDPSession(page);
+    await throttle.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  }
 
   const drain = async () => {
     const seen = await page.evaluate(() => {
@@ -164,6 +232,11 @@ async function main() {
 
   let passed = true;
   try {
+    if (android) {
+      passed = await phone(page, phase);
+      return;
+    }
+
     // --- the first paint, which is decode + fold + resolve + render ---------
     let booted = 0;
     passed =
@@ -224,6 +297,68 @@ async function main() {
     await server.stop();
   }
   if (!passed) process.exitCode = 1;
+}
+
+/**
+ * The two moments the drawer froze on the phone: right after an edit, when the
+ * +5 s cycle starts, and right after a resume.
+ */
+async function phone(page, phase) {
+  await page.goto(BASE_URL);
+  await page.waitForSelector('[data-testid="row"]', { timeout: 60_000 });
+  // The startup cycle folds both peers in and draws their rows once; that is
+  // the first sync, not the freeze this measures, so it is let finish first.
+  await page.waitForFunction(() => window.__lists > 0, null, { timeout: 60_000 });
+  await page.locator('[data-syncing="false"]').waitFor({ timeout: 60_000 });
+  await page.waitForTimeout(1000);
+  let passed = true;
+
+  const tapDrawer = async () => {
+    const ms = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const sidebar = document.querySelector('[data-testid="sidebar"]');
+          const start = performance.now();
+          const done = () => resolve(Math.round(performance.now() - start));
+          new MutationObserver((_, observer) => {
+            if (sidebar.dataset.open === 'true') {
+              observer.disconnect();
+              done();
+            }
+          }).observe(sidebar, { attributes: true });
+          document.querySelector('[data-testid="drawer-button"]').click();
+        }),
+    );
+    const verdict = ms <= 100 ? 'ok  ' : 'SLOW';
+    console.log(`${verdict} tap to drawer open: ${ms}ms (budget 100ms)`);
+    await page.locator('[data-testid="drawer-backdrop"]').click({ position: { x: 380, y: 400 } });
+    return ms <= 100;
+  };
+
+  passed =
+    (await phase('edit, then a cycle with the drawer tapped', 50, async () => {
+      await page.locator('[data-testid="title"]').first().click();
+      await page.keyboard.type(' edited');
+      await page.keyboard.press('Escape');
+      await page.locator('[data-syncing="true"]').waitFor({ timeout: 10_000 }).catch(() => {});
+      passed = (await tapDrawer()) && passed;
+      await page.locator('[data-syncing="false"]').waitFor({ timeout: 30_000 }).catch(() => {});
+    })) && passed;
+
+  let ran = 0;
+  passed = (await phase('a resume', 50, async () => {
+    await page.waitForTimeout(1000);
+    const before = await page.evaluate(() => window.__lists);
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    passed = (await tapDrawer()) && passed;
+    await page.waitForTimeout(3000);
+    ran = (await page.evaluate(() => window.__lists)) - before;
+  })) && passed;
+  console.log(`${ran === 1 ? 'ok  ' : 'SLOW'} cycles on one resume: ${ran} (budget 1)`);
+  return passed && ran === 1;
 }
 
 main().catch((error) => {

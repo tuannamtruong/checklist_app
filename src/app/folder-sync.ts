@@ -13,6 +13,7 @@ import type { DeviceHeader } from '../core/devices';
 import { readLog, type FolderAdapter } from '../core/folder';
 import { clockOf, decodeLog, deviceOfFileName } from '../core/op-log';
 import type { DeviceId, Op } from '../core/types';
+import { perfLog } from './perf-log.svelte';
 
 export interface FolderSyncEvents {
   onError?: (error: unknown) => void;
@@ -44,6 +45,12 @@ export class FolderSync {
   private readonly headers = new Map<DeviceId, DeviceHeader>();
   /** What each peer's file cost, which is the S-14 trigger's other input. */
   private readonly sizes = new Map<DeviceId, number>();
+  /**
+   * The text each peer's file last decoded from. The same text again changes
+   * nothing, so it is not decoded — and an adapter that skipped the read hands
+   * back the same string, which makes the comparison O(1) — sync-flow.md §4.7.
+   */
+  private readonly lastText = new Map<DeviceId, string>();
   /** Every name the last cycle listed — the pictures among them are P-7's to tidy. */
   listed: readonly string[] = [];
 
@@ -118,7 +125,9 @@ export class FolderSync {
       return nothing;
     }
 
-    const decoded = decodeLog(text);
+    if (text === this.lastText.get(device)) return nothing;
+
+    const decoded = perfLog.timed('decode', () => decodeLog(text), name);
     if (decoded === null) {
       skipped.push(name);
       return nothing;
@@ -147,6 +156,7 @@ export class FolderSync {
     if (decoded.header.at !== undefined) header.at = decoded.header.at;
     this.headers.set(device, header);
     this.sizes.set(device, text.length);
+    this.lastText.set(device, text);
     // A peer seen for the first time is news to the device list even when it
     // has named itself nothing — D-1's list is "who is in this folder" before
     // it is "what are they called".

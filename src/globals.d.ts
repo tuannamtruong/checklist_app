@@ -5,7 +5,7 @@
 // and neither is optional to the design, so they are declared rather than cast
 // away at the call site.
 
-import type { AndroidBridge } from './adapters/android-folder';
+import type { AndroidBridge, AndroidChannel } from './adapters/android-folder';
 
 declare global {
   interface FileSystemHandlePermissionDescriptor {
@@ -38,6 +38,10 @@ declare global {
 
   /** Injected by `MainActivity` — architecture.md §7.2. Absent everywhere else. */
   var AndroidFolder: AndroidBridge | undefined;
+  /** Injected by `MainActivity` where the WebView has the message listener — past_decision.md §24. */
+  var AndroidFolderChannel: AndroidChannel | undefined;
+  /** Where the fallback answer of the folder bridge arrives. */
+  var __androidFolderDone: ((json: unknown) => void) | undefined;
 }
 
 export {};

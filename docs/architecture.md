@@ -337,6 +337,25 @@ Already written and tested in the prototype, four Java files and no framework:
   to the folder.
 - The `android-folder` adapter wraps the bridge in the same four methods every other adapter offers. The bridge carries
   strings, so a picture crosses it as base64.
+- `list`, `read`, `write` and `remove` are **asynchronous on both sides**. A `@JavascriptInterface` call runs off
+  Android's UI thread but is synchronous for the page: its JavaScript thread waits until Java returns, so a blocking
+  call handles no tap and paints no frame for as long as the provider takes. Each method therefore takes a request id,
+  hands the work to one single-thread executor — one, so writes keep their order and a cycle's read cannot interleave
+  with a write of the same file — and returns at once. The answer comes back as one message `{id, ok, value | error}`
+  through `WebViewCompat.addWebMessageListener`, whose origin rule admits `https://appassets.androidplatform.net` and
+  nothing else; a WebView without that feature gets it through `evaluateJavascript` instead. An answer to an id the page
+  does not know — the page reloaded while it was out — is dropped. `hasFolder`, `folderName`, `pickFolder` and
+  `openFolder` stay synchronous: they are called once, and cheap.
+- A directory is listed with **one** `ContentResolver` query, through `DocumentsContract` rather than `DocumentFile`,
+  whose every getter is a query of its own: `list()` was 2n + 2p cross-process calls and every `read` scanned the folder
+  again to find one name. The last listing is kept as name → document URI, size and last-modified, so `read`, `write`
+  and `remove` go straight to the document, and only a name the cache does not know, or a URI the provider no longer
+  answers, lists again. `list()` returns those stamps, and the adapter answers a `read` whose size **and** last-modified
+  have not moved from the text it already holds, without crossing the bridge —
+  [sync-flow.md §4.7 Reading the folder](sync-flow.md#47-reading-the-folder).
+- The bridge also writes `checklist.<id>.perf.jsonl`, this device's PF-1 performance log, and nothing else of that shape
+  — [requirements.md §13 Performance budget](requirements.md#13-performance-budget).
+- A debug APK lets `chrome://inspect` attach to its WebView; a release build does not.
 
 Built inside Docker, with the web assets copied in at build time so the phone cannot drift from the laptop. Nothing is
 installed on the host: `make apk` builds the image, runs one `gradle assembleDebug` in it as the invoking user, and

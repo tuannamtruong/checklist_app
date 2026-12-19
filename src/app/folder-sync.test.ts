@@ -8,6 +8,7 @@ import type { FolderAdapter } from '../core/folder';
 import { encodeLog, LOG_VERSION } from '../core/op-log';
 import type { DeviceId, Op } from '../core/types';
 import { FolderSync } from './folder-sync';
+import { perfLog } from './perf-log.svelte';
 
 const OURS: DeviceId = 'aaaa0001';
 const PEER: DeviceId = 'bbbb0002';
@@ -75,6 +76,20 @@ describe('one sync cycle', () => {
     const sync = new FolderSync(folder.folder, OURS);
     await sync.cycle();
     expect((await sync.cycle()).changed).toBe(false);
+  });
+
+  it('does not decode a peer whose text has not changed', async () => {
+    const folder = watched({ [`checklist.${PEER}.ops.jsonl`]: fileOf(PEER, 2) });
+    const sync = new FolderSync(folder.folder, OURS);
+    await sync.cycle();
+    perfLog.setOn(true);
+    try {
+      expect(await sync.cycle()).toEqual({ peers: 1, skipped: [], changed: false, described: false });
+      expect(perfLog.text).not.toContain('"decode"');
+    } finally {
+      perfLog.setOn(false);
+      perfLog.clear();
+    }
   });
 
   it('picks up a peer’s new ops on the next cycle', async () => {

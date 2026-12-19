@@ -984,7 +984,33 @@ no peer to show one to.
 - **`pictures/` past 500 MB.** What E never collects — the pictures of deleted rows, a picture pasted and removed inside
   one draft — has grown to matter, and option B returns with a grace period.
 - **A 300 KB picture taking more than a second to draw on the phone.** The bridge carries strings, so a picture crosses
-  it as base64. The Android shell would serve `pictures/` through a path handler instead, as `MimeCorrectAssetHandler`
-  already serves the assets.
+  it as base64 — asynchronously since
+  [§24 A synchronous or an asynchronous bridge](#24-a-synchronous-or-an-asynchronous-bridge), so it no longer blocks,
+  only arrives late. The Android shell would serve `pictures/` through a path handler instead, as
+  `MimeCorrectAssetHandler` already serves the assets.
 - **`(1)` copies appearing in `pictures/`.** A provider handling two creates of one name worse than
   [§23.2 What the name has to be](#232-what-the-name-has-to-be) assumes.
+
+## 24. A synchronous or an asynchronous bridge
+
+**Taken: asynchronous.** The Android bridge's four folder methods returned their answer, and the comments on both sides
+said blocking was correct because the call runs off Android's UI thread. It does, and the page's JavaScript thread still
+waits for it: a tap on `☰` during a cycle reading a 3 MB peer through a cloud provider waited seconds.
+
+| # | Option | What it costs |
+| --- | --- | --- |
+| A | Keep it synchronous, make each call cheaper | The listing and the skip of an unchanged peer make most cycles short, and a slow provider still freezes the page for as long as it is slow |
+| B | Asynchronous, answered through `evaluateJavascript("done(...)")` on the UI thread | Works on every WebView; the whole answer is escaped into a script string and parsed as code |
+| C | **Asynchronous, answered through `WebViewCompat.addWebMessageListener`** — chosen | androidx.webkit was already a dependency; the reply proxy posts a string, and the origin rule keeps every other origin from the channel. B stays as the fallback where the feature is missing |
+| D | A path handler serving the folder, fetched by the page | Async by nature and binary without base64, but a second protocol beside the bridge, and writes need a request body the asset loader does not take |
+
+**C was taken**, with A's two fixes as well: they make a cycle cheap, and C makes it not matter that it is not. Nothing
+above the adapter changed, because the adapter's contract was already `async` —
+[architecture.md §4 The folder adapter](architecture.md#4-the-folder-adapter).
+
+### 24.1 What reopens it
+
+- **A provider whose answers come back out of order with writes.** One executor serialises them today; a second would
+  need the order kept some other way.
+- **Pictures slow to draw** — D, per [§23.5 What reopens it](#235-what-reopens-it).
+

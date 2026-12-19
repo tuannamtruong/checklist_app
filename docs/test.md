@@ -347,6 +347,13 @@ every hot function `ko`. That is what found the fold: `applyOp` spread the whole
 tree spent two seconds of every startup copying a map nobody had seen yet, and the same cost again on every cycle that
 merged. `foldOps` builds one map instead, and the number went from 2053ms of self time to absent.
 
+`--android` is the phone without the phone. It installs a fake `window.AndroidFolder` over an in-memory map before the
+page loads, seeded with a large peer log and a hundred picture names, whose calls answer after a delay that grows with
+the files listed — the shape of a provider's — so `folder-choice.ts` picks the Android adapter exactly as the phone
+does. The CPU is throttled four times over at a 390×844 viewport, and two phases are added: an edit, a cycle, and a tap
+on `☰` timed until the drawer is open; and a resume, `visibilitychange` and `focus` together, counting the cycles that
+ran — one.
+
 It is deliberately not part of `make verify`. It seeds a tree nobody has, it takes a minute, and its output is a
 measurement to read rather than a claim to check — a budget that fails on a loaded machine and passes on an idle one is
 not a test, it is a flake with an opinion.
@@ -372,6 +379,9 @@ row 10. In the order that finds the most:
 | 5 | Edit both while both are offline, then reconnect | A real race with a real clock skew between two real devices |
 | 6 | Leave it running for long enough for the compaction trigger to fire | S-14 against a provider's client, which re-uploads the whole file when it shrinks |
 | 7 | On the phone and on Windows, open Settings and press "Open the folder" | X-15 on both shells: the file app shows the granted tree, and Explorer shows the folder the launcher was given |
+
+| 8 | With PF-1 on, edit a row, wait 5 s, tap `☰`; background the app and bring it back, tap `☰` | The drawer opens at once both times, and the `perf.jsonl` that reaches the laptop shows no long task over a bridge call — [requirements.md §13 Performance budget](requirements.md#13-performance-budget) |
+| 9 | A folder with 300 unrelated files and 200 pictures; a new peer file; a peer file deleted by the client under the cache; a name a provider changed on create | The one-query listing and its cache, which have no Java test harness — [architecture.md §7.2 Android — the WebView shell](architecture.md#72-android--the-webview-shell) |
 
 Check 6 is the one with a genuinely unknown answer. Every other row exercises code that a test already covers with a
 stand-in; a provider's reaction to a file that got *smaller* is behaviour nothing here has ever observed.

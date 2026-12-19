@@ -23,8 +23,14 @@ export class SyncCadence {
     this.run = run;
   }
 
-  /** A cycle now, then the decay. Startup, window focus and the refresh button. */
+  /**
+   * A cycle now, then the decay. Startup, window focus and the refresh button.
+   * A cycle already running answers it: a resume fires `focus` and
+   * `visibilitychange` together, and two back-to-back cycles read the folder
+   * twice for one return to the app.
+   */
   refresh(): void {
+    if (this.running) return;
     this.step = 0;
     void this.fire();
   }

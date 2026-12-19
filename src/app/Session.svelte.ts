@@ -8,18 +8,20 @@
 // It is also the only place the logic layer's three injected collaborators are
 // supplied: the clock, the id and the counter. Everything below it is pure.
 
+import { untrack } from 'svelte';
 import { compactionDue } from '../core/compact';
 import { conflictsOf, type Conflict } from '../core/conflicts';
 import { devicesOf, type DeviceRecord } from '../core/devices';
 import { applyOp, foldOps } from '../core/materialise';
 import { mergeTree, receiptsOf, type DeviceOps } from '../core/merge';
 import { resolveTree, type ResolvedTree } from '../core/tree';
-import type { FolderAdapter } from '../core/folder';
+import { isPictureName, type FolderAdapter } from '../core/folder';
 import type { DeviceId, EditContext, NodeId, NodeMap, Op, SClock } from '../core/types';
 import { DeviceLog } from './device-log';
 import { FolderSync, type SyncResult } from './folder-sync';
 import { mintNodeId } from './device';
 import { Pictures } from './pictures.svelte';
+import { perfLog } from './perf-log.svelte';
 
 /** An edit, as edit.ts writes them: tree and context in, ops out. */
 export type Edit = (tree: ResolvedTree, ctx: EditContext) => Op[];
@@ -60,7 +62,10 @@ export class Session {
    */
   readonly conflicts: readonly Conflict[] = $derived.by(() => {
     void this.revision;
-    return conflictsOf(this.tree, this.logs);
+    // The tree also moves on a staged body (K-7), once a second while typing,
+    // and a staged body is not an op, so it cannot make a conflict.
+    const tree = untrack(() => this.tree);
+    return perfLog.timed('conflicts', () => conflictsOf(tree, this.logs));
   });
 
   /**
@@ -156,6 +161,19 @@ export class Session {
     return this.log.byteLength;
   }
 
+  /** PF-1's context line: what the folder held as of the last cycle. */
+  get perfContext(): Record<string, number> {
+    const listed = this.folderSync.listed;
+    return {
+      nodes: Object.keys(this.nodeMap).length,
+      own: this.log.byteLength,
+      peers: this.peers,
+      peerBytes: this.folderSync.peerBytes,
+      files: listed.length,
+      pictures: listed.filter(isPictureName).length,
+    };
+  }
+
   /** This device's file and every peer's, which is what the fold takes. */
   private get logs(): DeviceOps[] {
     return [{ device: this.deviceId, ops: this.log.ops }, ...this.folderSync.logs];
@@ -191,7 +209,11 @@ export class Session {
    * One pass over the folder — sync-flow.md §4.7. Nothing here is on the render
    * path: `SyncCadence` decides when, and the result is a new tree or nothing.
    */
-  async cycle(): Promise<SyncResult> {
+  cycle(): Promise<SyncResult> {
+    return perfLog.timed('cycle', () => this.runCycle());
+  }
+
+  private async runCycle(): Promise<SyncResult> {
     this.syncing = true;
     let result: SyncResult;
     try {
@@ -202,7 +224,7 @@ export class Session {
     this.peers = result.peers;
     if (result.changed) {
       this.log.noteReceipts(receiptsOf(this.folderSync.logs));
-      this.adopt(mergeTree(this.logs));
+      this.adopt(perfLog.timed('merge', () => mergeTree(this.logs)));
     }
     // A rename moves nothing the merge reads, so it must not re-fold — but the
     // device list is derived off the same revision, so it has to be told.

@@ -2,6 +2,7 @@ package dev.checklist.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.WebResourceRequest;
@@ -11,6 +12,12 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 import androidx.webkit.WebViewAssetLoader;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+
+import org.json.JSONObject;
+
+import java.util.Collections;
 
 /**
  * A WebView, a folder picker, and a bridge between them. That is the whole app
@@ -59,8 +66,30 @@ public class MainActivity extends Activity {
             }
         });
 
-        web.addJavascriptInterface(
-                new FolderBridge(this, store, this::launchPicker), "AndroidFolder");
+        FolderBridge bridge = new FolderBridge(this, store, this::launchPicker,
+                json -> runOnUiThread(() -> web.evaluateJavascript(
+                        "window.__androidFolderDone && window.__androidFolderDone("
+                                + JSONObject.quote(json) + ")", null)));
+        web.addJavascriptInterface(bridge, "AndroidFolder");
+
+        // The asynchronous way back, past_decision.md §24: the page posts a request
+        // to AndroidFolderChannel and the answer comes back on the proxy that
+        // request arrived with — so an answer for a page that reloaded meanwhile
+        // goes to a page that is gone. Only the app's own origin gets the object.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "AndroidFolderChannel",
+                    Collections.singleton(ORIGIN),
+                    (view, message, origin, isMainFrame, reply) -> {
+                        String data = message.getData();
+                        if (data == null || !isMainFrame) return;
+                        bridge.handle(data, json -> runOnUiThread(() -> reply.postMessage(json)));
+                    });
+        }
+
+        // chrome://inspect for a debug build, and never for a release one.
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
 
         setContentView(web);
         if (savedInstanceState == null) {

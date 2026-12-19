@@ -32,7 +32,13 @@ export class Pictures {
   private readonly urls = new Map<string, string>();
   /** The pictures the last cycle listed, which is where a flagged copy is found. */
   private listed: readonly string[] = [];
-  /** Bumped every cycle, so a picture drawn as missing is looked for again — P-5. */
+  /** Names `url` answered null for, until one answers. */
+  private readonly missed = new Set<string>();
+  /**
+   * Bumped when a cycle lists different pictures or moved one, so a picture
+   * drawn as missing is looked for again once it could have arrived — P-5. Not
+   * every cycle: every mounted picture still missing would read the folder again.
+   */
   generation = $state(0);
 
   constructor(folder: FolderAdapter, onError: (error: unknown) => void) {
@@ -59,10 +65,14 @@ export class Pictures {
     if (known !== undefined) return known;
     const copy = flaggedCopy(this.listed, name);
     const content = (await this.blob(name)) ?? (copy === null ? null : await this.blob(copy));
-    if (content === null) return null;
-    if (!namedBy(name, await crypto.subtle.digest('SHA-256', await content.arrayBuffer()))) {
+    if (
+      content === null ||
+      !namedBy(name, await crypto.subtle.digest('SHA-256', await content.arrayBuffer()))
+    ) {
+      this.missed.add(name);
       return null;
     }
+    this.missed.delete(name);
     const url = URL.createObjectURL(content);
     this.urls.set(name, url);
     return url;
@@ -77,11 +87,17 @@ export class Pictures {
 
   /** P-7. After every cycle, over the names it listed. */
   async tidy(names: readonly string[], nodes: NodeMap, now: number): Promise<void> {
-    this.listed = names.filter(isPictureName);
+    const listed = names.filter(isPictureName).sort();
+    const moved =
+      listed.length !== this.listed.length ||
+      listed.some((name, i) => name !== this.listed[i]) ||
+      // One that failed to read while listed — a file mid-download, S-7 — is tried again.
+      [...this.missed].some((name) => flaggedCopy(listed, name) !== null || listed.includes(name));
+    this.listed = listed;
     const plan = tidyPlan(this.listed, nodes, now);
     for (const [from, to] of plan.restore) await this.move(from, to);
     for (const name of plan.remove) await this.attempt(() => this.folder.remove(name));
-    this.generation++;
+    if (moved || plan.restore.length > 0 || plan.remove.length > 0) this.generation++;
   }
 
   /**

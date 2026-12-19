@@ -29,19 +29,28 @@
     if (open) menu?.focus();
   });
 
-  function onWindowPointerDown(event: PointerEvent): void {
+  // Listening only while open: there is one menu per row and per sidebar entry,
+  // and a closed one has nothing to do with a tap elsewhere.
+  $effect(() => {
     if (!open) return;
+    window.addEventListener('pointerdown', onWindowPointerDown);
+    window.addEventListener('keydown', onWindowKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onWindowPointerDown);
+      window.removeEventListener('keydown', onWindowKeyDown);
+    };
+  });
+
+  function onWindowPointerDown(event: PointerEvent): void {
     const target = event.target as globalThis.Node;
     if (menu?.contains(target) || button?.contains(target)) return;
     close(false);
   }
 
   function onWindowKeyDown(event: KeyboardEvent): void {
-    if (open && event.key === 'Escape') close();
+    if (event.key === 'Escape') close();
   }
 </script>
-
-<svelte:window onpointerdown={onWindowPointerDown} onkeydown={onWindowKeyDown} />
 
 <div class="relative">
   <button

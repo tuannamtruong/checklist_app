@@ -1463,7 +1463,14 @@ _Not written yet._
 
 ## 13. Performance budget
 
-_Not written yet._
+A tap is answered within 100 ms, and no task during a sync cycle holds the main thread for more than 50 ms —
+[test.md §3.6 Speed](test.md#36-speed) measures both on the laptop. The phone is where they were broken: a folder bridge
+that blocked the page for the length of every provider call froze the drawer for seconds —
+[architecture.md §7.2 Android — the WebView shell](architecture.md#72-android--the-webview-shell).
+
+| ID | Requirement | State | Implemented in |
+| --- | --- | --- | --- |
+| PF-1 | A per-device performance log, off by default and switched on under Settings → This device. It records how long each folder call, cycle phase, long task and slow tap took, and writes them to `checklist.<id>.perf.jsonl` in the folder when the app is hidden, overwriting rather than appending. Nothing in the merge reads it: peers list only `.ops.jsonl`. A Copy button is the way out when the file does not arrive | ✅ | `src/app/perf-log.svelte.ts`, `src/ui/SettingsPage.svelte` |
 
 ## 14. Engineering constraints
 

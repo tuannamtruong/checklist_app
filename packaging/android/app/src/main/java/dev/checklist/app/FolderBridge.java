@@ -1,7 +1,9 @@
 package dev.checklist.app;
 
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.util.Base64;
@@ -10,11 +12,19 @@ import android.webkit.JavascriptInterface;
 import androidx.documentfile.provider.DocumentFile;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.FileNotFoundException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * The Android implementation of the same four methods every other adapter
@@ -26,9 +36,15 @@ import java.nio.charset.StandardCharsets;
  * bridge as base64 because the bridge carries strings. It is the only kind of
  * file remove will touch.
  *
- * These methods are called from JavaScript and run on WebView's binder thread,
- * never the UI thread, so blocking file I/O here is correct rather than merely
- * tolerated.
+ * A @JavascriptInterface call runs off Android's UI thread but is synchronous
+ * for the page: its JavaScript thread waits until Java returns, handling no tap
+ * and painting no frame meanwhile. So the four folder methods return at once and
+ * do their work on one executor — one, so writes keep their order — and the
+ * answer goes back as a message: architecture.md §7.2, past_decision.md §24.
+ *
+ * The folder is listed with one DocumentsContract query per directory and the
+ * result kept, rather than through DocumentFile, whose every getter is a query
+ * of its own — a cross-process call into the provider.
  */
 public class FolderBridge {
 
@@ -38,7 +54,7 @@ public class FolderBridge {
      * hex characters because a device is never identified by a name its owner
      * typed — two devices called "phone" would then share one path.
      */
-    private static final String NAME_PATTERN = "checklist\\.[0-9a-f]{8}\\.ops\\.jsonl";
+    private static final String NAME_PATTERN = "checklist\\.[0-9a-f]{8}\\.(ops|perf)\\.jsonl";
 
     /** The one directory the app opens, and the helper's segment rule for what is in it. */
     private static final String PICTURES = "pictures";
@@ -54,14 +70,22 @@ public class FolderBridge {
     /** What a document tree opens as, for the file app that shows it — X-15. */
     private static final String DIR_MIME = "vnd.android.document/directory";
 
+    /** How an answer goes back to the page. */
+    interface Reply {
+        void send(String json);
+    }
+
     private final Context context;
     private final FolderStore store;
     private final Runnable pickFolder;
+    private final Reply fallback;
+    private final ExecutorService work = Executors.newSingleThreadExecutor();
 
-    FolderBridge(Context context, FolderStore store, Runnable pickFolder) {
+    FolderBridge(Context context, FolderStore store, Runnable pickFolder, Reply fallback) {
         this.context = context.getApplicationContext();
         this.store = store;
         this.pickFolder = pickFolder;
+        this.fallback = fallback;
     }
 
     private DocumentFile dir() {
@@ -116,84 +140,119 @@ public class FolderBridge {
         }
     }
 
+    /**
+     * The fallback way in, for a WebView without the message listener: the page
+     * calls this with a request and gets the answer through evaluateJavascript.
+     * Returns at once either way — architecture.md §7.2.
+     */
     @JavascriptInterface
-    public String list() {
-        JSONArray out = new JSONArray();
-        DocumentFile dir = dir();
-        if (dir != null) {
-            for (DocumentFile f : dir.listFiles()) {
-                String name = f.getName();
-                if (name != null && name.matches(NAME_PATTERN)) out.put(name);
+    public void request(String json) {
+        handle(json, fallback);
+    }
+
+    /** Called with one request from either way in; answers on the executor. */
+    void handle(String json, Reply reply) {
+        work.execute(() -> reply.send(answer(json)));
+    }
+
+    private String answer(String json) {
+        JSONObject out = new JSONObject();
+        try {
+            JSONObject request = new JSONObject(json);
+            out.put("id", request.getInt("id"));
+            String name = request.optString("name");
+            String failure = "";
+            Object value = JSONObject.NULL;
+            switch (request.getString("m")) {
+                case "list": value = list(); break;
+                case "read": value = orNull(read(name)); break;
+                case "write": failure = write(name, request.getString("content")); break;
+                case "remove": failure = remove(name); break;
+                default: failure = "unknown request";
             }
-        }
-        DocumentFile pictures = dirFor(PICTURES + "/", false);
-        if (pictures != null) {
-            for (DocumentFile f : pictures.listFiles()) {
-                if (f.getName() == null || !f.isFile()) continue;
-                String name = PICTURES + "/" + f.getName();
-                if (isPicture(name)) out.put(name);
+            out.put("ok", failure.isEmpty());
+            if (failure.isEmpty()) out.put("value", value);
+            else out.put("error", failure);
+        } catch (Exception e) {
+            try {
+                out.put("ok", false);
+                out.put("error", String.valueOf(e.getMessage()));
+            } catch (Exception ignored) {
+                // put with a string key does not throw.
             }
         }
         return out.toString();
     }
 
-    /** @return the file's contents — base64 for a picture — or null when it does not exist yet. */
-    @JavascriptInterface
-    public String read(String name) {
-        if (!ours(name)) return null;
-        DocumentFile dir = dirFor(name, false);
-        if (dir == null) return null;
-        DocumentFile file = dir.findFile(fileName(name));
-        if (file == null || !file.isFile()) return null;
+    private static Object orNull(String value) {
+        return value == null ? JSONObject.NULL : value;
+    }
 
-        try (InputStream in = context.getContentResolver().openInputStream(file.getUri())) {
-            if (in == null) return null;
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            byte[] chunk = new byte[8192];
-            int n;
-            while ((n = in.read(chunk)) != -1) buf.write(chunk, 0, n);
-            if (isPicture(name)) return Base64.encodeToString(buf.toByteArray(), Base64.NO_WRAP);
-            return buf.toString(StandardCharsets.UTF_8.name());
-        } catch (Exception e) {
-            // A file mid-download from the provider's client reads as an error.
-            // Skipping it costs one cycle and the next poll takes it whole — S-7.
-            return null;
+    /** Every file of ours, with the two stamps the page decides "unchanged" by. */
+    private JSONArray list() throws Exception {
+        JSONArray out = new JSONArray();
+        if (!root()) return out;
+        relist();
+        for (Map.Entry<String, Entry> e : cache.entrySet()) {
+            JSONObject file = new JSONObject();
+            file.put("name", e.getKey());
+            file.put("size", e.getValue().size);
+            file.put("modified", e.getValue().modified);
+            out.put(file);
         }
+        return out;
+    }
+
+    /** @return the file's contents — base64 for a picture — or null when it does not exist yet. */
+    private String read(String name) {
+        if (!ours(name) || !root()) return null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            Entry file = lookup(name, attempt > 0);
+            if (file == null) return null;
+            try (InputStream in = resolver().openInputStream(file.uri)) {
+                if (in == null) return null;
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                int n;
+                while ((n = in.read(chunk)) != -1) buf.write(chunk, 0, n);
+                if (isPicture(name)) return Base64.encodeToString(buf.toByteArray(), Base64.NO_WRAP);
+                return buf.toString(StandardCharsets.UTF_8.name());
+            } catch (FileNotFoundException e) {
+                // The cached document is gone: list again, once.
+            } catch (Exception e) {
+                // A file mid-download from the provider's client reads as an error.
+                // Skipping it costs one cycle and the next poll takes it whole — S-7.
+                return null;
+            }
+        }
+        return null;
     }
 
     /** @return an empty string on success, or a message the page can show. */
-    @JavascriptInterface
-    public String write(String name, String content) {
+    private String write(String name, String content) {
         if (!ours(name)) return "refused: " + name;
-        DocumentFile dir = dirFor(name, true);
-        if (dir == null) return "no folder granted";
-        String fileName = fileName(name);
-
+        if (!root()) return "no folder granted";
         try {
             byte[] bytes = isPicture(name)
                     ? Base64.decode(content, Base64.NO_WRAP)
                     : content.getBytes(StandardCharsets.UTF_8);
-            DocumentFile file = dir.findFile(fileName);
-            if (file == null) {
-                file = dir.createFile(MIME, fileName);
-                if (file == null) return "could not create " + name;
-                // Providers differ on what they do to a display name, so correct
-                // it rather than trusting it: a file under the wrong name is a
-                // device writing a path that is not its own, which breaks S-3.
-                if (!fileName.equals(file.getName())) {
-                    file.renameTo(fileName);
-                    file = dir.findFile(fileName);
-                    if (file == null) return "could not name " + name;
+            Entry file = lookup(name, false);
+            if (file != null) {
+                try {
+                    writeTo(file.uri, bytes);
+                    return "";
+                } catch (FileNotFoundException e) {
+                    file = lookup(name, true);
+                    if (file != null) {
+                        writeTo(file.uri, bytes);
+                        return "";
+                    }
                 }
             }
-            // "wt" truncates. Without the t, a shorter write leaves the tail of
-            // the previous one behind — which S-14's compaction now makes a
-            // routine case rather than a rare one, since a compacted file is
-            // deliberately smaller than the one it replaces.
-            try (OutputStream out = context.getContentResolver().openOutputStream(file.getUri(), "wt")) {
-                if (out == null) return "could not open " + name;
-                out.write(bytes);
-            }
+            Uri created = create(name);
+            if (created == null) return "could not create " + name;
+            writeTo(created, bytes);
+            cache.put(name, new Entry(created, bytes.length, 0));
             return "";
         } catch (Exception e) {
             return String.valueOf(e.getMessage());
@@ -201,18 +260,179 @@ public class FolderBridge {
     }
 
     /**
+     * "wt" truncates. Without the t, a shorter write leaves the tail of the
+     * previous one behind — which S-14's compaction makes a routine case rather
+     * than a rare one, since a compacted file is deliberately smaller than the
+     * one it replaces.
+     */
+    private void writeTo(Uri uri, byte[] bytes) throws Exception {
+        try (OutputStream out = resolver().openOutputStream(uri, "wt")) {
+            if (out == null) throw new FileNotFoundException("could not open " + uri);
+            out.write(bytes);
+        }
+    }
+
+    /**
+     * A new file, under its exact name. Providers differ on what they do to a
+     * display name, so correct it rather than trusting it: a file under the
+     * wrong name is a device writing a path that is not its own, which breaks S-3.
+     */
+    private Uri create(String name) throws Exception {
+        String parent = isPicture(name) ? picturesDir() : rootDoc;
+        if (parent == null) return null;
+        String fileName = fileName(name);
+        Uri created = DocumentsContract.createDocument(
+                resolver(), DocumentsContract.buildDocumentUriUsingTree(tree, parent), MIME, fileName);
+        if (created == null) return null;
+        if (!fileName.equals(displayName(created))) {
+            Uri renamed = DocumentsContract.renameDocument(resolver(), created, fileName);
+            if (renamed != null) created = renamed;
+            if (!fileName.equals(displayName(created))) return null;
+        }
+        return created;
+    }
+
+    /**
      * P-8. A picture only: a remove that could reach a log would undo one
      * writer per file (S-3), so the refusal is here and not only in the page.
      * Removing one that is already gone is not an error.
      */
-    @JavascriptInterface
-    public String remove(String name) {
+    private String remove(String name) {
         if (!isPicture(name)) return "refused: " + name;
-        DocumentFile dir = dirFor(name, false);
-        if (dir == null) return "";
-        DocumentFile file = dir.findFile(fileName(name));
+        if (!root()) return "";
+        Entry file = lookup(name, false);
         if (file == null) return "";
-        return file.delete() ? "" : "could not remove " + name;
+        cache.remove(name);
+        try {
+            return DocumentsContract.deleteDocument(resolver(), file.uri) ? "" : "could not remove " + name;
+        } catch (FileNotFoundException e) {
+            return "";
+        } catch (Exception e) {
+            return String.valueOf(e.getMessage());
+        }
+    }
+
+    // --- The listing and its cache. Touched on the executor thread only. ---
+
+    /** What the last listing said about one file. */
+    private static final class Entry {
+        final Uri uri;
+        final long size;
+        final long modified;
+
+        Entry(Uri uri, long size, long modified) {
+            this.uri = uri;
+            this.size = size;
+            this.modified = modified;
+        }
+    }
+
+    private final Map<String, Entry> cache = new HashMap<>();
+    private Uri tree;
+    private String rootDoc;
+    private String picturesDoc;
+
+    /** False with no folder granted. A new grant drops everything cached about the old one. */
+    private boolean root() {
+        Uri uri = store.getFolderUri();
+        if (uri == null) return false;
+        if (!uri.equals(tree)) {
+            tree = uri;
+            rootDoc = DocumentsContract.getTreeDocumentId(uri);
+            picturesDoc = null;
+            cache.clear();
+        }
+        return true;
+    }
+
+    /** A name's entry, listing again when the cache does not know it or `fresh` is asked for. */
+    private Entry lookup(String name, boolean fresh) {
+        Entry known = fresh ? null : cache.get(name);
+        if (known != null) return known;
+        try {
+            relist();
+        } catch (Exception e) {
+            return null;
+        }
+        return cache.get(name);
+    }
+
+    /** One query for the folder and one for pictures/, instead of a query per getter. */
+    private void relist() throws Exception {
+        cache.clear();
+        picturesDoc = null;
+        for (String[] row : children(rootDoc)) {
+            String name = row[1];
+            if (PICTURES.equals(name) && DIR_MIME.equals(row[2])) picturesDoc = row[0];
+            else if (name != null && name.matches(NAME_PATTERN)) cache.put(name, entry(row));
+        }
+        if (picturesDoc == null) return;
+        for (String[] row : children(picturesDoc)) {
+            String name = PICTURES + "/" + row[1];
+            if (!DIR_MIME.equals(row[2]) && isPicture(name)) cache.put(name, entry(row));
+        }
+    }
+
+    private Entry entry(String[] row) {
+        return new Entry(DocumentsContract.buildDocumentUriUsingTree(tree, row[0]),
+                parseLong(row[3]), parseLong(row[4]));
+    }
+
+    private static long parseLong(String value) {
+        try {
+            return value == null ? -1 : Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    private static final String[] COLUMNS = {
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+    };
+
+    /** A directory's children as id, name, type, size and last-modified — one IPC. */
+    private List<String[]> children(String parent) throws Exception {
+        List<String[]> rows = new ArrayList<>();
+        Uri uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent);
+        try (Cursor c = resolver().query(uri, COLUMNS, null, null, null)) {
+            if (c == null) return rows;
+            while (c.moveToNext()) {
+                rows.add(new String[] {
+                        c.getString(0), c.getString(1), c.getString(2),
+                        c.isNull(3) ? null : c.getString(3),
+                        c.isNull(4) ? null : c.getString(4),
+                });
+            }
+        }
+        return rows;
+    }
+
+    private String displayName(Uri document) {
+        try (Cursor c = resolver().query(document,
+                new String[] {DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+            return c != null && c.moveToFirst() ? c.getString(0) : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** pictures/, created for a write that needs it. */
+    private String picturesDir() throws Exception {
+        if (picturesDoc == null) relist();
+        if (picturesDoc != null) return picturesDoc;
+        Uri made = DocumentsContract.createDocument(resolver(),
+                DocumentsContract.buildDocumentUriUsingTree(tree, rootDoc),
+                DocumentsContract.Document.MIME_TYPE_DIR, PICTURES);
+        if (made != null) picturesDoc = DocumentsContract.getDocumentId(made);
+        return picturesDoc;
+    }
+
+    private ContentResolver resolver() {
+        return context.getContentResolver();
     }
 
     private static boolean isPicture(String name) {
@@ -226,17 +446,5 @@ public class FolderBridge {
     /** A picture's name inside pictures/, and a log's own name. */
     private static String fileName(String name) {
         return isPicture(name) ? name.substring(PICTURES.length() + 1) : name;
-    }
-
-    /**
-     * The directory a name lives in: the folder for a log, pictures/ for a
-     * picture — created only for a write. Null when there is none to use.
-     */
-    private DocumentFile dirFor(String name, boolean create) {
-        DocumentFile dir = dir();
-        if (dir == null || !name.startsWith(PICTURES + "/")) return dir;
-        DocumentFile pictures = dir.findFile(PICTURES);
-        if (pictures == null && create) pictures = dir.createDirectory(PICTURES);
-        return pictures != null && pictures.isDirectory() ? pictures : null;
     }
 }

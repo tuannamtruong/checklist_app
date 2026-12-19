@@ -318,7 +318,11 @@ What [§2.4 The cycle](#24-the-cycle) becomes once the payload is a log rather t
 1. `list()` the folder and keep the names matching `checklist.<device-id>.ops.jsonl`. Anything else in the folder
    belongs to somebody else and is not read.
 2. `read()` every peer's file. Our own is never read back — this device is its only writer, and what is in memory is
-   ahead of what is on disk by exactly the debounce.
+   ahead of what is on disk by exactly the debounce. A peer whose file is the same text the last cycle decoded is not
+   decoded again and changes nothing. An adapter may go further and not read it at all when the folder's own size and
+   last-modified say it has not moved — the Android one does, since its every read crosses a provider. Both stamps,
+   never one: some providers keep the last-modified of a file rewritten in place. A false "changed" costs one read; a
+   false "unchanged" would hide a peer's ops until its size moved, so on any doubt the file is read.
 3. A file that does not decode is skipped and the previous read of that peer stands, which is S-7. A file that decodes
    to fewer of its own ops than we already hold is a stale read of an append-only file and is skipped the same way.
 4. If the union of ops changed, **re-fold from scratch**. See below.

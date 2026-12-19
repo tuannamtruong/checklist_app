@@ -76,4 +76,18 @@ describe('pictures in a folder — P-5 to P-7', () => {
     expect(await pictures.url(name)).toBe(null);
     expect(await pictures.url('pictures/never-written.webp')).toBe(null);
   });
+
+  it('bumps the generation only when the pictures could have changed', async () => {
+    const { folder, pictures, name } = await opened();
+    const nodes = tree(`![](${name})`);
+    await pictures.tidy(await folder.list(), nodes, NOW);
+    await pictures.tidy(await folder.list(), nodes, NOW);
+    expect(pictures.generation).toBe(1);
+
+    // Listed but unreadable — mid-download — is looked for again on the next cycle.
+    await folder.write(name, new Blob([Uint8Array.from([1, 2])]));
+    expect(await pictures.url(name)).toBe(null);
+    await pictures.tidy(await folder.list(), nodes, NOW);
+    expect(pictures.generation).toBe(2);
+  });
 });

@@ -27,6 +27,14 @@
   import type { SidebarSize } from '../app/sidebar-size.svelte';
   import type { Session } from '../app/Session.svelte';
   import { DEVICES_HREF, LOGS_HREF } from '../app/router.svelte';
+  import { perfLog } from '../app/perf-log.svelte';
+
+  /** PF-1's Copy: the way out when the file does not reach the laptop. */
+  let copied = $state(false);
+  async function copyPerfLog(): Promise<void> {
+    await navigator.clipboard.writeText(perfLog.text);
+    copied = true;
+  }
 
   let {
     session,
@@ -388,6 +396,29 @@
       <dt class="text-ink-faint">Device id</dt>
       <dd class="min-w-0 truncate font-mono" data-testid="settings-device-id">{session.deviceId}</dd>
     </dl>
+
+    <!-- PF-1, requirements.md §13. Written to the folder on every hide. -->
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      <label class="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={perfLog.on}
+          data-testid="perf-log"
+          onchange={(event) => perfLog.setOn(event.currentTarget.checked)}
+        />
+        <span>Performance log</span>
+      </label>
+      {#if perfLog.on}
+        <button
+          type="button"
+          class="text-ink-muted hover:text-accent"
+          data-testid="perf-log-copy"
+          onclick={copyPerfLog}
+        >
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      {/if}
+    </div>
 
     <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
       <!-- D-4, and the only way to the log — requirements.md §5. -->

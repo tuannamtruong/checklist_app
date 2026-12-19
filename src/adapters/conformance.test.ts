@@ -1,12 +1,12 @@
 // S-18: the one contract suite, run over every adapter that can run in Node.
 //
-// `fsaa-folder` is not here and cannot be: a directory handle comes from a
+// `android-folder` runs it in its own test file, beside the fake Java side it
+// needs. `fsaa-folder` is not here and cannot be: a directory handle comes from a
 // picker, which needs a real user gesture. It is on test.md §3.6's checklist
 // instead. `node-folder` is not here either — it has no production caller.
 
 import { createServer, type Server } from 'node:http';
 import { afterAll, describe } from 'vitest';
-import { androidFolder, type AndroidBridge } from './android-folder';
 import { folderContract } from './conformance';
 import { httpFolder } from './http-folder';
 import { localFolder } from './local-folder';
@@ -34,28 +34,6 @@ class FakeStorage implements Storage {
   clear(): void {
     this.entries.clear();
   }
-}
-
-/** The Java side of the bridge, in JavaScript — test.md §1's one allowed stand-in. */
-function fakeBridge(): AndroidBridge {
-  const files = new Map<string, string>();
-  return {
-    hasFolder: () => true,
-    folderName: () => 'Checklist',
-    pickFolder: () => {},
-    list: () => JSON.stringify([...files.keys()]),
-    read: (name) => files.get(name) ?? null,
-    write: (name, content) => {
-      files.set(name, content);
-      return '';
-    },
-    // The Java side's refusal, which the adapter must not depend on: it refuses first.
-    remove: (name) => {
-      if (!name.startsWith('pictures/')) return `refused: ${name}`;
-      files.delete(name);
-      return '';
-    },
-  };
 }
 
 /**
@@ -120,8 +98,6 @@ describe('folder adapter contract', () => {
     open: () => localFolder(new FakeStorage()),
     pictures: false,
   });
-
-  folderContract({ name: 'android-folder', open: () => androidFolder(fakeBridge()) });
 
   const helper = startHelper();
   folderContract({

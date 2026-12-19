@@ -115,7 +115,7 @@ ui-smoke: port-check
 # Deliberately not part of `verify`: it seeds a tree far larger than anyone's
 # and takes a minute to say so. It is what you run when something feels slow.
 perf: port-check
-	NODE_PATH=$(PLAYWRIGHT_MODULES) npm run perf $(ARGS)
+	NODE_PATH=$(PLAYWRIGHT_MODULES) npm run perf -- $(ARGS)
 
 docs:
 	npm run docs:check
