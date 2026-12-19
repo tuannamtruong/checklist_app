@@ -24,6 +24,10 @@ History of project's decision. The situation, its options and resolution.
 | [Retiring the cloud-app launcher](#16-retiring-the-cloud-app-launcher) | Remove X-17 outright — no catalog, no stored provider, no launch capability | -  keeping the button and dropping only the picker<br>-  a free-text command instead of a catalog<br>-  detecting the provider from the folder's path |
 | [Development on its own port](#22-development-on-its-own-port) | Every server this repository runs on `38532`, the bundle's helper alone on `38531` | -  one shared port, with `make dev` closing the helper<br>-  `make dev` alone moved, preview left on `38531`<br>-  a dev-only prefix on every `localStorage` key |
 | [Pictures in a body](#23-pictures-in-a-body) | A shared `pictures/` folder named by content hash, a Markdown image mark in the body, renamed `del_<date>_` and removed after 30 days | -  keeping pictures out<br>-  a `data:` URI inside the body<br>-  one picture file per device<br>-  a read-only path to a file put there by hand<br>-  a sweep, an emptied file, or the intent in `localStorage` |
+| [Calendar: where activities live](#251-where-activities-live) | A fourth root, `calendar` | -  agenda items with a weekday<br>-  a Calendar folder in the tree<br>-  a file of its own |
+| [Calendar: repeating or one-time](#252-repeating-or-one-time) | `every` `7d` or null, the weekday read from `day` | -  a `repeat` boolean<br>-  a `weekday` field<br>-  two kinds |
+| [Calendar: what a tick writes](#253-what-a-tick-writes) | `ticked`, the date of the occurrence ticked | -  `done`<br>-  reusing `day`<br>-  a list of ticked dates |
+| [Calendar: a one-time activity left unticked](#255-a-one-time-activity-left-unticked) | Read into today as `max(day, today)`, nothing written | -  left in the past<br>-  a per-activity choice<br>-  a `set day` at midnight |
 
 ---
 
@@ -1014,3 +1018,136 @@ above the adapter changed, because the adapter's contract was already `async` �
   need the order kept some other way.
 - **Pictures slow to draw** — D, per [§23.5 What reopens it](#235-what-reopens-it).
 
+---
+
+## 25. Calendar
+
+A fourth list, for a week of activities: a checklist divided by weekday, each activity with a duration and no start
+time, today by default and seven days on request — [requirements.md §4.7 Calendar](requirements.md#47-calendar). Every
+point below had options; the chosen one is marked.
+
+### 25.1 Where activities live
+
+| # | Option | What it costs |
+| --- | --- | --- |
+| A | **A fourth root, `calendar`, beside `root`, `agenda` and `timely`** — chosen | One constant, one more case in `isRoot`, `ROOTS`, `rootOf`'s word in `paths.ts`, and R-1's `canMoveTo` rule widened from `TIMELY` to `TIMELY or CALENDAR` |
+| B | Agenda items with a weekday | Today and Tomorrow would start showing activities, and a repeating activity has no single `day` for G-3 to compare |
+| C | A folder named Calendar in the tree | It is in `All`, can be deleted, and two devices make two of it — [§18.1 What the two lists are](#181-what-the-two-lists-are) B again |
+| D | A file of its own | A second format and a second merge for rows the op log already carries — [§18.1 What the two lists are](#181-what-the-two-lists-are) D again |
+
+M9 and M10 took A and it cost little both times. Builds predating M12 are out of scope: no compatibility with them is
+designed or checked.
+
+### 25.2 Repeating or one-time
+
+| # | Option | What it costs |
+| --- | --- | --- |
+| A | **`every: '7d'` for repeating, `every: null` for one-time; the weekday is `day`'s** — chosen | No new field: `every` already decodes, merges, compacts and raises conflict rows, and `7d` already passes `isPeriod`. `day` is the date for a one-time activity and the anchor for a repeating one |
+| B | A new `repeat` boolean | A third new field for what `every` already says |
+| C | A `weekday` field 0–6 | A second field that can disagree with `day`, and a one-time activity still needs `day` |
+| D | Two kinds | Kind drives rendering, never behaviour over time — K-1. A kind change would also reset nothing it should |
+
+A new activity repeats: a week of activities is mostly a routine, and the one-off is the one the chip is pressed for.
+`src/core/calendar.ts` reads `every !== null` as weekly and ignores the count, so a hand-written `14d` reads as weekly
+rather than broken. Fortnightly is the reopen condition, and it is then a one-line change to the occurrence rule.
+
+### 25.3 What a tick writes
+
+| # | Option | What it costs |
+| --- | --- | --- |
+| A | **A new field `ticked`: the date of the occurrence ticked, `YYYY-MM-DD` or null** — chosen | One field for both types. An activity is ticked on date D when `ticked === D`, so last week's tick of a repeating activity simply stops matching — W-9 with no write. Unticking writes null |
+| B | `done` | T-11 drops it from `children` and T-12 archives it. Timely refused this for the same reason — [§19.1 What a tick writes](#191-what-a-tick-writes) C. It also cannot say *which* week was done |
+| C | Reuse `day` for the tick | Then the weekday needs a field of its own — [§25.2 Repeating or one-time](#252-repeating-or-one-time) C |
+| D | A list of ticked dates | A growing set merged whole, for a view that only ever asks about one date per activity |
+
+### 25.4 Duration
+
+| # | Option | What it costs |
+| --- | --- | --- |
+| A | **`minutes`, an integer 1–1440 or null** — chosen | One last-writer-wins field. The row prints `45m` or `1h 30m`; the totals are a sum |
+| B | An ISO 8601 duration, `PT1H30M` | A parser, for a number |
+| C | A ladder of presets cycled by one chip | Cannot say 40 minutes — [§19.2 Where the period lives](#192-where-the-period-lives) D's argument |
+| D | Parsed from the title, `Run 30m` | A title that changes meaning when edited, and a total that depends on a regex |
+
+The editor is a chip opening a `<input type="number">` in minutes, step 5 — the shape `RepeatChip` and `RepeatEditor`
+already have. The same editor holds W-10's `<select>`, so one row under the activity edits both of its fields.
+
+### 25.5 A one-time activity left unticked
+
+| # | Option | What it costs |
+| --- | --- | --- |
+| A | **It moves into today, as a read: its occurrence is `max(day, today)`** — chosen | G-3's cut, asked once more. Nothing is written, so nothing races at midnight. The row says `from Tue` so a carried activity is told apart |
+| B | It stays in the past | The view starts at today, so the activity would vanish from every page while still undone |
+| C | A per-activity choice | A third field and a setting nobody asked to set, for the case B loses anyway |
+| D | A `set day` written at midnight | A write nobody made — [requirements.md §7.3 Fixed constraints](requirements.md#73-fixed-constraints) refuses it, and [§18.2 What makes the day turn](#182-what-makes-the-day-turn) B already did |
+
+A ticked one-time activity's occurrence is its `ticked` date, so it fades on the day it was done and leaves the view the
+day after. Search still finds it; an archive for them is a reopen condition, not M12.
+
+### 25.6 Which week the view shows
+
+| # | Option | What it costs |
+| --- | --- | --- |
+| A | **Seven days starting today** — chosen | What the request describes. Every repeating activity occurs exactly once in the window, which is what lets `ticked` be one date |
+| B | Monday to Sunday | Half the view is in the past by Thursday |
+| C | Saturday to Friday, fixed | Matches the example only on Saturdays |
+
+### 25.7 Today view and week view
+
+| # | Option | What it costs |
+| --- | --- | --- |
+| A | **Two routes, `#/calendar` and `#/calendar/week`** — chosen | Linkable, survives a reload, Back works, nothing stored — A-5's argument and G-7's two routes |
+| B | One route and a `localStorage` toggle | A device-local setting for what is a place |
+| C | Always the week | The request makes today the default |
+
+### 25.8 Layout of seven days
+
+| # | Option | What it costs |
+| --- | --- | --- |
+| A | **Seven columns at `lg`, seven stacked rows below** — chosen | `grid-cols-1 lg:grid-cols-7`, one class string. Today is the left column and the top row, so the request's "row" and "right most" are both true |
+| B | Seven columns always, scrolled sideways on a phone | A scroll inside a scroll, and the smoke run's `scrollWidth` check has to learn an exception |
+| C | Seven columns always, squeezed | A title gets four characters on a phone |
+
+### 25.9 Drawing a day
+
+| # | Option | What it costs |
+| --- | --- | --- |
+| A | **One `CalendarDay.svelte` per date: a header, K-8's line filing for that date, and `TreeView` over `CALENDAR` with an `only` set** — chosen | The `only` mechanism is A-4's and G-1's, so the keyboard, the menu, the drag within a day and the caret come free. The today view is one of them, the week view seven |
+| B | A list component of its own | A second row renderer, and every keyboard rule re-learned |
+
+`Row.svelte` already asks `rootOf` whether it is in Timely; it asks the same about Calendar to choose `tickCalendar`, to
+fade, and to draw the duration and repeat chips. The occurrence date is computed from `now` in `calendar.ts`, so no prop
+carries it.
+
+### 25.10 Changing the day
+
+| # | Option | What it costs |
+| --- | --- | --- |
+| A | **A native `<select>` of the seven days on the row's menu editor, writing `set day`** — chosen | Platform control, reaches a phone and a screen reader, one op |
+| B | Drag between columns | T-14 hit-tests one tree; across seven it has to learn that a drop target is a date. Worth it later, not first |
+| C | Seven menu items | Seven entries in a menu opened ten times a day — X-33's complaint |
+
+A drag inside one day reorders, because all activities share one parent. B is the reopen condition: the select used more
+than the add line.
+
+### 25.11 Linking to a tree task or a Timely item
+
+| # | Option | What it costs |
+| --- | --- | --- |
+| A | **Not built; the activity is its own row under its own root** — chosen | Nothing now, and the request leaves it open |
+| B | A `ref` field naming another row | A link that dangles when the other row is deleted, and a tick that must decide whose box it is |
+| C | Moving the row into Calendar | [§25.1 Where activities live](#251-where-activities-live) A forbids crossing roots, for the reason R-1 does |
+
+A is what keeps B open: nothing about `minutes`, `ticked` or the root presumes there is no link. The reopen condition is
+the same task typed into two lists more than once a week.
+
+### 25.12 What reopens it
+
+- **Fortnightly, or any period but a week.** `occurrenceOf` reads every period as weekly; a real use for another is a
+  one-line change to the occurrence rule, and `every` already carries the count.
+- **The day `<select>` used more than the add line.** Then dragging between columns is worth teaching T-14 that a drop
+  target can be a date — [§25.10 Changing the day](#2510-changing-the-day) B.
+- **The same task typed into two lists more than once a week.** That is the link of
+  [§25.11 Linking to a tree task or a Timely item](#2511-linking-to-a-tree-task-or-a-timely-item) B.
+- **Wanting last week's one-time activities back.** Search finds them today; an archive of past occurrences is the next
+  step, not a field.

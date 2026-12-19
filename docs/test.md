@@ -324,6 +324,13 @@ back to a `min-height`, which is the shape of the bug — the nav's `overflow-y-
 not fire inside a column with no ceiling. There is no unit half: a height that comes from a flex parent is layout, and
 layout is the browser's answer.
 
+M12's Calendar owes the browser four things a unit test cannot see, and `calendar.test.ts` owes the rest — the
+occurrence rule, W-8's carry and W-9's unticking, each at an exact `now`. W-2: the nav entry opens `#/calendar` on one
+day, and its toggle opens `#/calendar/week` on seven. W-3: at 1280px the seven days are seven columns with today the
+leftmost, and at 390px they are seven rows with today on top and nothing overflowing sideways. W-6: ticking an activity
+leaves it on screen, faded, and `#/done` does not list it. W-5 and W-10 ride along: a duration typed in the row's editor
+shows on the row and in the day's total, and the editor's `<select>` moves the activity to another column.
+
 The prototype's `android-bridge.mjs` drives the same page in the same browser with `window.AndroidFolder` replaced by an
 in-page stub, which is how the Android startup path — first-run folder pick, edit, conflict, resolution — is exercised
 without a JVM. It is a UI test wearing the phone's clothes, not a platform test; the platform layer starts where the

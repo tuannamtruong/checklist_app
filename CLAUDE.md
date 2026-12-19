@@ -5,7 +5,7 @@
 A checklist and notes app for one person across several devices. Local-first, no application server: devices synchronise
 through a folder that a cloud provider's own client keeps in sync.
 
-**Status: milestones M1 to M10 are built** — the local-first core, sync through the folder, then compaction, search,
+**Status: milestones M1 to M12 are built** — the local-first core, sync through the folder, then compaction, search,
 device names, undelete and the two platform bundles, then the settings screen and its six themes, then M5: the sync
 folder section, drag and drop, tags and priority with a filter, and the quick-add line. M6 mostly removed: three kinds
 rather than four (`list` is gone), one control for a kind change rather than two, a sidebar one level deep — and one
@@ -13,7 +13,8 @@ addition, a pasted paragraph becoming one row per line. M7 is bold and headings 
 string, and M8 opens a note beside the list rather than instead of it — from the icon, which navigates, and from the
 caret (X-30), which does not. M9 is Today and Tomorrow, two lists that are not the tree, and M10 is Timely, a third one
 for the check items that come back — both are a parent that is not a node and a `day` compared with today, so nothing
-happens at midnight on any device. The production tree is `src/`, driven by `package.json`.
+happens at midnight on any device. M12 is Calendar, a fourth such list: activities with a duration, divided by weekday,
+today or seven days on. The production tree is `src/`, driven by `package.json`.
 
 ## Development
 
@@ -360,8 +361,8 @@ lists, and the open one is marked by its background alone.
 `resolveTree`'s cycle and missing-parent walks — reading `agenda` as a parent that failed to arrive would repair every
 agenda item into `All` — the T-7 tombstone walk, `ancestorsOf`, `isAncestorOrSelf`, `listAbove`, `canRestore` and
 `canOutdent`, which is what stops Shift-Tab pushing a top-level agenda item into the tree. `rootOf` answers which root a
-row hangs under, and `src/ui/paths.ts` is the one place that turns that into a word: `All`, `Today`, `Tomorrow` or
-`Timely`, for the breadcrumb, the Done view and search.
+row hangs under, and `src/ui/paths.ts` is the one place that turns that into a word: `All`, `Today`, `Tomorrow`,
+`Timely` or `Calendar`, for the breadcrumb, the Done view and search.
 
 The items are otherwise ordinary rows — same ops, same merge, same Done view, same search, same conflict rows. `day` is
 an ordinary last-writer-wins field: `op-log.ts` reads and writes it, `compact.ts` drops a superseded one, `conflicts.ts`
@@ -388,6 +389,30 @@ a recurrence grammar would have cost.
 `src/ui/TimelyPage.svelte` is the page, `src/ui/RepeatChip.svelte` the control on the row and
 `src/ui/RepeatEditor.svelte` the count-and-unit editor it opens — the shape `TagChips`/`TagEditor` already had. The nav
 entry sits with `All` and the two days, above the rule (R-8), and X-32 gave all four the same full-width target.
+
+### Calendar
+
+A fourth list that is not the tree — W-1 to W-10, requirements.md §4.7. `CALENDAR` is a fourth parent beside `ROOT`,
+`AGENDA` and `TIMELY`, holding **tasks only, one level deep** — `canMoveTo` refuses a move into a calendar row exactly as
+it refuses one into a timely row. An activity has a duration (`minutes`, 1–1440) and no start time, and a day is a stack
+of activities in sibling order.
+
+**An occurrence is a read.** `every !== null` is weekly (any period — fortnightly is the reopen condition) and null is
+once; `day` is the date of a one-time activity and the weekday of a weekly one. `occurrenceOf` in `src/core/calendar.ts`
+turns that and `now` into the one date in the seven days from today the activity is on — a one-time activity left
+unticked is carried into today (`max(day, today)`), and one ticked is on its `ticked` date, so it leaves the view the
+next day. Nothing is written at midnight.
+
+**A tick writes the date it ticked, never `done`.** `tickCalendar` writes `ticked` = the occurrence date, and a row is
+ticked when `ticked === occurrenceOf(node, now)` — so last week's tick of a weekly activity simply stops matching (W-9).
+`setCalendarDay` (W-10) writes `day` and clears `ticked` in one op. `minutes` and `ticked` are ordinary
+last-writer-wins fields in `op-log.ts`, `compact.ts`, `conflicts.ts` and `log-view.ts`.
+
+`src/ui/CalendarPage.svelte` is `#/calendar` (today) and `#/calendar/week` (seven `CalendarDay`s,
+`grid-cols-1 lg:grid-cols-7`, today first). `src/ui/CalendarDay.svelte` is one date: a header with the total of its
+unticked minutes, K-8's line filing for that date, and `TreeView` over `CALENDAR` with `calendarIds` as its `only` set —
+so the keyboard stays in one column. `src/ui/CalendarChips.svelte` is the row's `from <weekday>`, duration and repeat
+chips, and `src/ui/CalendarEditor.svelte` the minutes field and day `<select>` they open under the row.
 
 ### Attributes
 
