@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { hrefOf, routeOf, TAGS_HREF, TIMELY_HREF, TODAY_HREF, TOMORROW_HREF } from './router.svelte';
+import {
+  CALENDAR_HREF,
+  CALENDAR_WEEK_HREF,
+  hrefOf,
+  routeOf,
+  TAGS_HREF, TIMELY_HREF, TODAY_HREF, TOMORROW_HREF,
+} from './router.svelte';
 
 describe('the two day routes — G-7', () => {
   it('are routes of their own rather than one carrying which list', () => {
@@ -25,6 +31,15 @@ describe('the Timely route — R-8', () => {
     expect(routeOf('#/timely')).toEqual({ name: 'timely' });
     expect(TIMELY_HREF).toBe('#/timely');
     expect(hrefOf({ name: 'timely' })).toBe('#/timely');
+  });
+});
+
+describe('the Calendar routes — W-2', () => {
+  it('are today and the week, two places rather than one with a setting', () => {
+    expect(routeOf('#/calendar')).toEqual({ name: 'calendar', week: false });
+    expect(routeOf('#/calendar/week')).toEqual({ name: 'calendar', week: true });
+    expect(CALENDAR_HREF).toBe('#/calendar');
+    expect(CALENDAR_WEEK_HREF).toBe('#/calendar/week');
   });
 });
 

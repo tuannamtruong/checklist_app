@@ -967,6 +967,142 @@ async function main() {
       (await titlesOf(page)).join('|'),
     );
 
+    // --- W-1 to W-10: Calendar ------------------------------------------------
+    // A fourth list that is not the tree: today by default, seven days on
+    // request, a duration on each activity, and a tick that fades rather than
+    // finishes — requirements.md §4.7.
+    await page.locator('[data-testid="calendar-link"]').click();
+    await page.waitForSelector('[data-testid="calendar-page"]');
+    check(
+      'Calendar opens on today alone — W-2',
+      page.url().endsWith('#/calendar') &&
+        (await page.locator('[data-testid="calendar-day"]').count()) === 1 &&
+        (await page.locator('[data-testid="calendar-day"]').getAttribute('data-today')) === 'true',
+      page.url(),
+    );
+    check(
+      'and its add line offers no kind but a check item — W-1',
+      (await listAdd(page, 'add-note').count()) === 0 && (await listAdd(page, 'add-folder').count()) === 0,
+    );
+
+    await listAdd(page, 'quick-add').fill('Swim');
+    await page.keyboard.press('Enter');
+    let swim = await rowByTitle(page, 'Swim');
+    check(
+      'a new activity is today’s and repeats weekly — W-7',
+      (await swim.locator('[data-testid="calendar-repeat"]').getAttribute('aria-pressed')) === 'true',
+      await swim.innerText(),
+    );
+
+    // W-5. The chip opens the minutes, and the day header totals them.
+    await swim.locator('[data-testid="duration-chip"]').click();
+    await page.locator('[data-testid="duration-minutes"]').fill('45');
+    await page.locator('[data-testid="calendar-editor-close"]').click();
+    swim = await rowByTitle(page, 'Swim');
+    check(
+      'a duration shows on the row and in the day’s total — W-5',
+      (await swim.locator('[data-testid="duration-chip"]').innerText()).trim() === '45m' &&
+        (await page.locator('[data-testid="day-total"]').innerText()).trim() === '45m',
+      await swim.innerText(),
+    );
+
+    // W-6. The tick fades the row and leaves it where it is.
+    await swim.locator('[data-testid="done"]').click();
+    swim = await rowByTitle(page, 'Swim');
+    check(
+      'ticking fades the activity and leaves it in place — W-6',
+      (await swim.getAttribute('data-ticked')) === 'true' &&
+        (await swim.locator('[data-testid="done"]').isChecked()) &&
+        (await page.locator('[data-testid="day-total"]').count()) === 0,
+      await swim.innerText(),
+    );
+    await page.screenshot({ path: join(shots, 'calendar.png'), fullPage: true });
+
+    await page.locator('[data-testid="done-link"]').click();
+    await page.waitForSelector('[data-testid="done-page"]');
+    check(
+      'an activity never reaches the Done view — W-6',
+      !(await archivedTitles(page)).includes('Swim'),
+      (await archivedTitles(page)).join('|'),
+    );
+
+    // W-3. Seven days, today the left column at this width.
+    await page.locator('[data-testid="calendar-link"]').click();
+    await page.waitForSelector('[data-testid="calendar-page"]');
+    await page.locator('[data-testid="calendar-range"]', { hasText: 'Week' }).click();
+    await page.waitForSelector('[data-testid="calendar-page"][data-week="true"]');
+    const weekBoxes = await page
+      .locator('[data-testid="calendar-day"]')
+      .evaluateAll((days) =>
+        days.map((day) => {
+          const box = day.getBoundingClientRect();
+          return { x: Math.round(box.x), y: Math.round(box.y), today: day.dataset.today };
+        }),
+      );
+    check(
+      'the week is seven columns, today the leftmost — W-3',
+      page.url().endsWith('#/calendar/week') &&
+        weekBoxes.length === 7 &&
+        weekBoxes[0].today === 'true' &&
+        weekBoxes.every((box, i) => box.y === weekBoxes[0].y && (i === 0 || box.x > weekBoxes[i - 1].x)),
+      JSON.stringify(weekBoxes),
+    );
+
+    // W-7 and W-10. A one-time activity, moved to another day by the select.
+    const thirdDay = page.locator('[data-testid="calendar-day"]').nth(2);
+    await thirdDay.locator('[data-testid="quick-add"]').fill('Dentist');
+    await page.keyboard.press('Enter');
+    let dentist = await rowByTitle(page, 'Dentist');
+    await dentist.locator('[data-testid="calendar-repeat"]').click();
+    dentist = await rowByTitle(page, 'Dentist');
+    check(
+      'the repeat chip makes it once — W-7',
+      (await dentist.locator('[data-testid="calendar-repeat"]').getAttribute('aria-pressed')) === 'false',
+      await dentist.innerText(),
+    );
+    await dentist.locator('[data-testid="row-menu-button"]').click();
+    await page.locator('[data-testid="row-menu"] [data-action="calendar-edit"]').click();
+    const fifthDate = await page.locator('[data-testid="calendar-day"]').nth(4).getAttribute('data-date');
+    await page.locator('[data-testid="calendar-day-select"]').selectOption(fifthDate);
+    check(
+      'the menu’s day select moves it to another column — W-10',
+      (await page
+        .locator('[data-testid="calendar-day"]')
+        .nth(4)
+        .locator('[data-testid="title"]')
+        .evaluateAll((inputs) => inputs.map((input) => input.value))).includes('Dentist') &&
+        !(await thirdDay
+          .locator('[data-testid="title"]')
+          .evaluateAll((inputs) => inputs.map((input) => input.value))).includes('Dentist'),
+    );
+    // A column is a seventh of the page, so the row's chips wrap under the
+    // title rather than squeezing it to nothing or spilling into the next day.
+    const columnFit = await page.locator('[data-testid="calendar-day"]').evaluateAll((days) =>
+      days.flatMap((day) => {
+        const edge = day.getBoundingClientRect().right;
+        return [...day.querySelectorAll('[data-testid="row"]')].map((row) => ({
+          title: Math.round(row.querySelector('[data-testid="title"]').getBoundingClientRect().width),
+          spill: Math.round(Math.max(...[...row.querySelectorAll('*')].map((el) => el.getBoundingClientRect().right)) - edge),
+        }));
+      }),
+    );
+    check(
+      'and a row in a column keeps its title readable and its chips inside the day — W-3',
+      columnFit.length > 0 && columnFit.every((row) => row.title >= 64 && row.spill <= 1),
+      JSON.stringify(columnFit),
+    );
+    const weekOverflow = await page.evaluate(() => document.body.scrollWidth - window.innerWidth);
+    check('and the week overflows nothing sideways', weekOverflow <= 0, String(weekOverflow));
+    await page.screenshot({ path: join(shots, 'calendar-week.png'), fullPage: true });
+
+    await page.locator('[data-testid="all-lists-link"]').click();
+    await page.waitForSelector('[data-testid="calendar-page"]', { state: 'detached' });
+    check(
+      'and nothing in All holds an activity — W-1',
+      !(await titlesOf(page)).includes('Swim') && !(await titlesOf(page)).includes('Dentist'),
+      (await titlesOf(page)).join('|'),
+    );
+
     // --- ↑ / ↓ move the caret --------------------------------------------
     // The caret goes back where the keyboard checks left it: the tag block above
     // was driven with a mouse, and a button does not hold a caret.
@@ -2374,6 +2510,28 @@ async function main() {
       (await titlesOf(page)).join('|'),
     );
     await page.screenshot({ path: join(shots, 'phone-timely.png'), fullPage: true });
+
+    // W-3 at this width: the seven days are seven rows, today on top.
+    await page.goto(`${page.url().split('#')[0]}#/calendar/week`);
+    await page.waitForSelector('[data-testid="calendar-page"][data-week="true"]');
+    const phoneWeek = await page
+      .locator('[data-testid="calendar-day"]')
+      .evaluateAll((days) =>
+        days.map((day) => {
+          const box = day.getBoundingClientRect();
+          return { x: Math.round(box.x), y: Math.round(box.y), today: day.dataset.today };
+        }),
+      );
+    const phoneWeekOverflow = await page.evaluate(() => document.body.scrollWidth - window.innerWidth);
+    check(
+      'on a phone the week is seven rows, today on top, nothing sideways — W-3',
+      phoneWeek.length === 7 &&
+        phoneWeek[0].today === 'true' &&
+        phoneWeek.every((box, i) => box.x === phoneWeek[0].x && (i === 0 || box.y > phoneWeek[i - 1].y)) &&
+        phoneWeekOverflow <= 0,
+      `${JSON.stringify(phoneWeek)} overflow ${phoneWeekOverflow}`,
+    );
+    await page.screenshot({ path: join(shots, 'phone-calendar-week.png'), fullPage: true });
 
     await page.locator('[data-testid="drawer-button"]').click();
     await page.waitForTimeout(300);

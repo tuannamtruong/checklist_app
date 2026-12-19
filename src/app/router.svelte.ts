@@ -12,6 +12,7 @@ export type Route =
   | { name: 'today' }
   | { name: 'tomorrow' }
   | { name: 'timely' }
+  | { name: 'calendar'; week: boolean }
   | { name: 'done' }
   | { name: 'conflicts' }
   | { name: 'search'; query: string }
@@ -30,6 +31,10 @@ export function routeOf(hash: string): Route {
   if (path === '/tomorrow') return { name: 'tomorrow' };
   // R-8. A third list that is not the tree, and a third route beside the two.
   if (path === '/timely') return { name: 'timely' };
+  // W-2. Today and the week are two routes, so either is linkable and Back
+  // works — G-7's argument again — and nothing about the choice is stored.
+  if (path === '/calendar') return { name: 'calendar', week: false };
+  if (path === '/calendar/week') return { name: 'calendar', week: true };
   // A-7. The tags of the tree gathered away from any one list, and a route
   // rather than a panel for the reason every other nav entry is one: it is a
   // place, and a place is linkable. Which tags are chosen rides in it for F-5's
@@ -66,6 +71,8 @@ export function hrefOf(route: Route): string {
       return '#/tomorrow';
     case 'timely':
       return '#/timely';
+    case 'calendar':
+      return route.week ? '#/calendar/week' : '#/calendar';
     case 'tags':
       return route.tags.length === 0 ? '#/tags' : `#/tags/${encodeTags(route.tags)}`;
     case 'done':
@@ -91,6 +98,10 @@ export const TOMORROW_HREF = hrefOf({ name: 'tomorrow' });
 
 /** R-8's third, beside them and for the same reason — requirements.md §4.5. */
 export const TIMELY_HREF = hrefOf({ name: 'timely' });
+
+/** W-2's two, the fourth list's today and its week — requirements.md §4.7. */
+export const CALENDAR_HREF = hrefOf({ name: 'calendar', week: false });
+export const CALENDAR_WEEK_HREF = hrefOf({ name: 'calendar', week: true });
 
 /**
  * A-7. Several tags in one path segment, comma-separated and each encoded on

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { memoryFolder } from '../adapters/memory-folder';
 import { createFirstChild, createLastChild, createSiblingBelow } from '../core/edit';
 import { childrenOf } from '../core/tree';
-import { AGENDA, ROOT, TIMELY } from '../core/types';
+import { AGENDA, CALENDAR, ROOT, TIMELY } from '../core/types';
 import { Session } from '../app/Session.svelte';
 import { ViewState } from '../app/view-state.svelte';
 import { actionNamed, menuActions, rowActions, type RowActionContext } from './actions';
@@ -207,5 +207,48 @@ describe('a timely row — R-1, R-7', () => {
   it('leaves the rows of every other list without a repeat entry', () => {
     const id = add(ROOT);
     expect(actionNamed(rowActions(context(id)), 'repeat')).toBeUndefined();
+  });
+});
+
+describe('a calendar row — W-1, W-5, W-7, W-10', () => {
+  function activity(): string {
+    return session.run((tree, ctx) =>
+      createLastChild(tree, ctx, CALENDAR, { title: 'Swim', day: dayFrom(0), every: '7d' }),
+    )[0]!.id;
+  }
+
+  it('offers no kind change, no row inside and no indent — W-1', () => {
+    activity();
+    const second = activity();
+    const actions = rowActions(context(second, CALENDAR));
+    expect(actions.filter((action) => action.name.startsWith('turn-into-'))).toEqual([]);
+    expect(actionNamed(actions, 'new-inside')!.enabled).toBe(false);
+    expect(actionNamed(actions, 'indent')!.enabled).toBe(false);
+  });
+
+  it('opens the duration-and-day editor from the menu, and only with one to open', () => {
+    const id = activity();
+    expect(actionNamed(menuActions(context(id, CALENDAR)), 'calendar-edit')!.enabled).toBe(false);
+    let opened = false;
+    const withEditor = { ...context(id, CALENDAR), editCalendar: () => (opened = true) };
+    actionNamed(rowActions(withEditor), 'calendar-edit')!.run();
+    expect(opened).toBe(true);
+  });
+
+  it('toggles weekly and once from the menu — W-7', () => {
+    const id = activity();
+    const entry = actionNamed(menuActions(context(id, CALENDAR)), 'calendar-repeat')!;
+    expect(entry.label).toBe('Make it once');
+    entry.run();
+    expect(session.tree.nodes[id]!.every).toBeNull();
+    expect(actionNamed(menuActions(context(id, CALENDAR)), 'calendar-repeat')!.label).toBe(
+      'Repeat every week',
+    );
+  });
+
+  it('leaves every other list without either entry', () => {
+    const id = add(ROOT);
+    expect(actionNamed(rowActions(context(id)), 'calendar-edit')).toBeUndefined();
+    expect(actionNamed(rowActions(context(id)), 'calendar-repeat')).toBeUndefined();
   });
 });

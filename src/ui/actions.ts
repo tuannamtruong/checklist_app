@@ -15,7 +15,8 @@ import * as edit from '../core/edit';
 import { dayKey, nextDayKey } from '../core/agenda';
 import { childrenOf, parentOf, rootOf } from '../core/tree';
 import { periodOf, periodLabel } from '../core/timely';
-import { AGENDA, KINDS, TIMELY, type Kind, type NodeId } from '../core/types';
+import { AGENDA, CALENDAR, KINDS, TIMELY, type Kind, type NodeId } from '../core/types';
+import { isWeekly } from '../core/calendar';
 import type { Session } from '../app/Session.svelte';
 import type { ViewState } from '../app/view-state.svelte';
 import type { RowFocus } from './focus.svelte';
@@ -48,6 +49,8 @@ export interface RowActionContext {
    * period lives.
    */
   editRepeat?: () => void;
+  /** W-5 and W-10. Opens the row's duration-and-day editor; absent as above. */
+  editCalendar?: () => void;
 }
 
 export interface RowAction {
@@ -92,6 +95,7 @@ export function rowActions(ctx: RowActionContext): RowAction[] {
   const root = rootOf(tree, id);
   const inAgenda = root === AGENDA;
   const inTimely = root === TIMELY;
+  const inCalendar = root === CALENDAR;
   const today = dayKey(now);
   const filedForToday = node.day === null || node.day <= today;
   const dayMove: RowAction[] = !inAgenda
@@ -128,6 +132,31 @@ export function rowActions(ctx: RowActionContext): RowAction[] {
         },
       ];
 
+  /**
+   * W-5, W-7 and W-10. The row menu's copies of a calendar row's two chips, for
+   * a phone — and the editor is the only way to the day `<select>`.
+   */
+  const calendar: RowAction[] = !inCalendar
+    ? []
+    : [
+        {
+          name: 'calendar-edit',
+          label: 'Duration and day',
+          menu: true,
+          enabled: ctx.editCalendar !== undefined,
+          run: () => ctx.editCalendar?.(),
+        },
+        {
+          name: 'calendar-repeat',
+          label: isWeekly(node) ? 'Make it once' : 'Repeat every week',
+          menu: true,
+          enabled: true,
+          run: () => {
+            session.run((t, c) => edit.setEvery(t, c, id, isWeekly(node) ? null : '7d'));
+          },
+        },
+      ];
+
   return [
     {
       name: 'new-below',
@@ -140,7 +169,8 @@ export function rowActions(ctx: RowActionContext): RowAction[] {
       name: 'new-inside',
       label: 'New row inside',
       menu: true,
-      enabled: true,
+      // R-1 and W-1. Timely and Calendar are one level deep.
+      enabled: !inTimely && !inCalendar,
       run: () => {
         view.expand(id);
         focusNew(session.run((t, c) => edit.createFirstChild(t, c, id)));
@@ -192,6 +222,7 @@ export function rowActions(ctx: RowActionContext): RowAction[] {
     },
     ...dayMove,
     ...repeat,
+    ...calendar,
     {
       name: 'tags',
       label: node.tags.length === 0 ? 'Add tags' : `Tags (${node.tags.length})`,
@@ -202,7 +233,7 @@ export function rowActions(ctx: RowActionContext): RowAction[] {
     // R-1. Timely holds check items and nothing else, so there is nothing to
     // turn a row in it into: a folder among the chores is a list that never
     // comes back, and a note there has no tick to give.
-    ...(inTimely ? [] : KINDS.filter((kind) => kind !== node.kind)).map((kind) => ({
+    ...(inTimely || inCalendar ? [] : KINDS.filter((kind) => kind !== node.kind)).map((kind) => ({
       name: `turn-into-${kind}`,
       label: `Turn into ${KIND_LABELS[kind].toLowerCase()}`,
       menu: true,

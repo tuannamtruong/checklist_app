@@ -5,14 +5,25 @@
   // The title in the input is a draft, not the node's title. An op is emitted
   // when the edit is committed, so a rename costs one write rather than one per
   // keystroke — and Escape can put the row back without ever having written.
-  import { canDrop, dropOnto, setTitle, tickTimely, toggleDone, turnInto } from '../core/edit';
+  import {
+    canDrop,
+    dropOnto,
+    setTitle,
+    tickCalendar,
+    tickTimely,
+    toggleDone,
+    turnInto,
+  } from '../core/edit';
+  import { isTickedOn } from '../core/calendar';
   import { childrenOf, rootOf } from '../core/tree';
   import { isDue } from '../core/timely';
-  import { TIMELY, type NodeId } from '../core/types';
+  import { CALENDAR, TIMELY, type NodeId } from '../core/types';
   import type { RowActionContext } from './actions';
   import { handleRowKey } from './keyboard';
   import { rowAbove, rowBelow } from './rows';
   import BodyChip from './BodyChip.svelte';
+  import CalendarChips from './CalendarChips.svelte';
+  import CalendarEditor from './CalendarEditor.svelte';
   import KindIcon from './KindIcon.svelte';
   import PriorityFlag from './PriorityFlag.svelte';
   import RepeatChip from './RepeatChip.svelte';
@@ -50,6 +61,10 @@
   // out of T-11's filter and T-12's archive. `waiting` is the whole difference.
   const inTimely = $derived(rootOf(session.tree, id) === TIMELY);
   const waiting = $derived(inTimely && node !== undefined && !isDue(node, ctx.now));
+  // W-6. A calendar row's box says whether this occurrence is ticked, and the
+  // row fades and stays — `ticked` is never `done`.
+  const inCalendar = $derived(rootOf(session.tree, id) === CALENDAR);
+  const ticked = $derived(inCalendar && node !== undefined && isTickedOn(node, ctx.now));
 
   let input = $state<HTMLInputElement | null>(null);
   let editing = $state(false);
@@ -58,6 +73,8 @@
   let taggingOpen = $state(false);
   /** R-7. The row's repeat editor, opened from the chip or from the menu. */
   let repeatOpen = $state(false);
+  /** W-5 and W-10. The row's duration-and-day editor. */
+  let calendarOpen = $state(false);
 
   // A rename that arrives from outside — a peer's, in M2 — must show without
   // stealing what this device is halfway through typing. X-10 with a caret.
@@ -87,6 +104,10 @@
     // row under the pointer is still the row under the pointer afterwards.
     if (inTimely) {
       session.run((tree, c) => tickTimely(tree, c, id));
+      return;
+    }
+    if (inCalendar) {
+      session.run((tree, c) => tickCalendar(tree, c, id));
       return;
     }
     const next = rowBelow(ctx.rows, id) ?? rowAbove(ctx.rows, id);
@@ -175,7 +196,8 @@
     class="group flex items-center gap-1 rounded-md border-y-2 border-transparent pr-1 {open
       ? ''
       : 'hover:bg-surface-sunken focus-within:bg-surface-sunken'}"
-    class:opacity-50={drag.id === id || waiting}
+    class:opacity-50={drag.id === id || waiting || ticked}
+    class:flex-wrap={inCalendar}
     class:border-t-accent={drop?.where === 'before' && !refused}
     class:border-b-accent={drop?.where === 'after' && !refused}
     class:bg-accent-soft={(drop?.where === 'inside' && !refused) || open}
@@ -189,6 +211,7 @@
     data-drop-refused={refused}
     data-dragging={drag.id === id}
     data-waiting={waiting}
+    data-ticked={ticked}
     data-open={open}
     role="group"
     aria-label={node.title || 'Untitled'}
@@ -216,6 +239,9 @@
     <!-- T-15. The indent starts here, after the grip, rather than on the row:
          a grip that moved right with the nesting made a staircase of the one
          control that means the same thing at every depth. -->
+    <!-- W-1. A calendar row never holds anything, and its column is a seventh
+         of the page: the button is not drawn rather than drawn invisible. -->
+    {#if !inCalendar}
     <button
       type="button"
       class="row-control row-icon w-5 shrink-0 text-ink-faint hover:text-ink"
@@ -228,6 +254,7 @@
     >
       <span class="inline-block transition-transform" class:-rotate-90={collapsed} aria-hidden="true">▾</span>
     </button>
+    {/if}
 
     <!-- Always unchecked in practice: T-11 takes a ticked row out of the tree,
          so the only place a checked box renders is the Done view. -->
@@ -239,7 +266,7 @@
         <input
           type="checkbox"
           class="size-[0.8rem] accent-accent"
-          checked={inTimely ? waiting : node.done}
+          checked={inTimely ? waiting : inCalendar ? ticked : node.done}
           aria-label="Done"
           data-testid="done"
           onchange={tick}
@@ -259,7 +286,9 @@
     <input
       bind:this={input}
       bind:value={draft}
-      class="min-w-0 flex-1 bg-transparent px-1 py-1.5 text-sm outline-none placeholder:text-ink-faint"
+      class="min-w-0 flex-1 bg-transparent px-1 py-1.5 text-sm outline-none placeholder:text-ink-faint {inCalendar
+        ? 'basis-18'
+        : ''}"
       placeholder="Untitled"
       data-testid="title"
       onfocus={() => {
@@ -286,7 +315,7 @@
            the way back is K-5's menu like every other kind change. Not in
            Timely, which holds tasks and nothing else — R-1. Drawn while the row
            is hovered or holds the caret, which a tap on a phone gives too. -->
-      {#if !inTimely}
+      {#if !inTimely && !inCalendar}
         <button
           type="button"
           class="row-control row-icon shrink-0 text-ink-faint opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-accent focus-visible:opacity-100"
@@ -307,10 +336,20 @@
            not repeat, and a chip saying so on all of them would be noise. -->
       <RepeatChip {node} now={ctx.now} onedit={() => (repeatOpen = true)} />
     {/if}
+    {#if inCalendar}
+      <!-- W-5, W-7, W-8. Calendar rows only, for the reason the repeat chip is
+           Timely's only. -->
+      <CalendarChips {session} {node} now={ctx.now} onedit={() => (calendarOpen = true)} />
+    {/if}
     <PriorityFlag {session} {id} priority={node.priority} />
 
     <RowMenu
-      ctx={{ ...ctx, editTags: () => (taggingOpen = true), editRepeat: () => (repeatOpen = true) }}
+      ctx={{
+        ...ctx,
+        editTags: () => (taggingOpen = true),
+        editRepeat: () => (repeatOpen = true),
+        editCalendar: () => (calendarOpen = true),
+      }}
     />
   </div>
 
@@ -329,6 +368,12 @@
   {#if repeatOpen}
     <div class="pb-1" style="padding-left: {depth * 1.25 + 2.5}rem">
       <RepeatEditor {session} {id} autofocus onclose={() => (repeatOpen = false)} />
+    </div>
+  {/if}
+
+  {#if calendarOpen}
+    <div class="pb-1" style="padding-left: {depth * 1.25 + 2.5}rem">
+      <CalendarEditor {session} {id} now={ctx.now} autofocus onclose={() => (calendarOpen = false)} />
     </div>
   {/if}
 {/if}

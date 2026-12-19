@@ -8,8 +8,8 @@
 
 import { dayKey } from '../core/agenda';
 import { ancestorsOf, rootOf, type ResolvedTree } from '../core/tree';
-import { AGENDA, TIMELY, type NodeId } from '../core/types';
-import { TIMELY_HREF, TODAY_HREF, TOMORROW_HREF } from '../app/router.svelte';
+import { AGENDA, CALENDAR, TIMELY, type NodeId } from '../core/types';
+import { CALENDAR_HREF, TIMELY_HREF, TODAY_HREF, TOMORROW_HREF } from '../app/router.svelte';
 
 export interface RootLabel {
   label: string;
@@ -21,6 +21,8 @@ export function rootLabelOf(tree: ResolvedTree, id: NodeId, now: number): RootLa
   // R-1. The third list has one name whichever day the item is next due on: the
   // day is a countdown rather than a place, so it names no second list here.
   if (root === TIMELY) return { label: 'Timely', href: TIMELY_HREF };
+  // W-1. One name too: which day an activity is on is a read, not a place.
+  if (root === CALENDAR) return { label: 'Calendar', href: CALENDAR_HREF };
   if (root !== AGENDA) return { label: 'All', href: '#/' };
   // The day belongs to the item at the top of the agenda, not to a child of it:
   // a sub-row is in the list its parent is in — `core/agenda.ts`.

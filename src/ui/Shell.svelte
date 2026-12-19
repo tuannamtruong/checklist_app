@@ -16,6 +16,7 @@
     SETTINGS_HREF,
     TAGS_HREF,
     TIMELY_HREF,
+    CALENDAR_HREF,
     TODAY_HREF,
     TOMORROW_HREF,
   } from '../app/router.svelte';
@@ -31,6 +32,7 @@
     todayOpen,
     tomorrowOpen,
     timelyOpen,
+    calendarOpen,
     tagsOpen,
     doneOpen,
     conflictsOpen,
@@ -56,6 +58,8 @@
     tomorrowOpen: boolean;
     /** R-8. The third list beside them, which is not a day at all. */
     timelyOpen: boolean;
+    /** W-2. Either of the two calendar routes. */
+    calendarOpen: boolean;
     /** A-7. The tags of the tree, between Search and Done. */
     tagsOpen: boolean;
     doneOpen: boolean;
@@ -90,6 +94,14 @@
       label: 'Timely',
       open: timelyOpen,
       testid: 'timely-link',
+      day: undefined,
+    },
+    // W-2. Under Timely, above the rule, for the same reason: not in the tree.
+    {
+      href: CALENDAR_HREF,
+      label: 'Calendar',
+      open: calendarOpen,
+      testid: 'calendar-link',
       day: undefined,
     },
   ]);

@@ -7,8 +7,8 @@
   // tree; and the sync cycle runs from here, driven by activity and focus
   // rather than by a timer (S-19).
   import { isVisible } from '../core/tree';
-  import { dayOfList } from '../core/agenda';
-  import { AGENDA, ROOT, TIMELY } from '../core/types';
+  import { dayKey, dayOfList } from '../core/agenda';
+  import { AGENDA, CALENDAR, ROOT, TIMELY } from '../core/types';
   import { DEFAULT_PERIOD, formatPeriod } from '../core/timely';
   import { deviceId, suggestedDeviceName } from '../app/device';
   import { chooseFolder, type FolderChoice } from '../app/folder-choice';
@@ -39,6 +39,7 @@
   import Shell from './Shell.svelte';
   import TagsPage from './TagsPage.svelte';
   import TimelyPage from './TimelyPage.svelte';
+  import CalendarPage from './CalendarPage.svelte';
 
   const router = new Router();
   const view = new ViewState();
@@ -92,6 +93,9 @@
   // R-8. A third list that is not the tree, so it is excluded from `listOpen`
   // exactly as the two days are: the phone's bar gets its own line instead.
   const timelyOpen = $derived(router.route.name === 'timely');
+  // W-2. The fourth, and today or the week is the route's.
+  const calendarOpen = $derived(router.route.name === 'calendar');
+  const calendarWeek = $derived(router.route.name === 'calendar' && router.route.week);
   // A-7. The tags of the tree, gathered away from any one list — and, since the
   // filter left the tree, the one place a tag narrows anything (§4.2). Which
   // tags are chosen is the route's, like the search query.
@@ -146,6 +150,7 @@
       !doneOpen &&
       !agendaOpen &&
       !timelyOpen &&
+      !calendarOpen &&
       !conflictsOpen &&
       !searchOpen &&
       !settingsOpen &&
@@ -241,6 +246,9 @@
         every={formatPeriod(DEFAULT_PERIOD)}
         taskOnly
       />
+    {:else if calendarOpen && session}
+      <!-- W-7. A weekly activity on today's weekday, the page header's line. -->
+      <QuickAdd {session} {focus} parent={CALENDAR} day={dayKey(now)} every="7d" taskOnly />
     {/if}
   {/snippet}
 
@@ -255,6 +263,7 @@
     {todayOpen}
     {tomorrowOpen}
     {timelyOpen}
+    {calendarOpen}
     {tagsOpen}
     {doneOpen}
     {conflictsOpen}
@@ -270,6 +279,8 @@
       <AgendaPage {session} {view} {focus} list={agendaList} {now} />
     {:else if timelyOpen}
       <TimelyPage {session} {view} {focus} {now} />
+    {:else if calendarOpen}
+      <CalendarPage {session} {view} {focus} {now} week={calendarWeek} />
     {:else if router.route.name === 'unknown'}
       <RecoveryPage {session} id={null} />
     {:else if searchOpen}
