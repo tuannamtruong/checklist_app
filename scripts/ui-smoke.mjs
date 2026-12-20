@@ -994,18 +994,61 @@ async function main() {
       await swim.innerText(),
     );
 
-    // W-5 and W-13. The one button opens the settings dialog, and the day header totals the minutes.
-    await swim.locator('[data-testid="calendar-settings"]').click();
+    // W-14. The row is its box, its title and the one button — nothing else.
     check(
-      'the settings button opens a modal dialog — W-13',
-      await page.locator('[data-testid="calendar-editor"]').evaluate((d) => d.open && d.matches(':modal')),
+      'a calendar row has no menu, no note link, no tags and no flag — W-14',
+      (await swim.locator('[data-testid="row-menu-button"]').count()) === 0 &&
+        (await swim.locator('[data-testid="body-chip"]').count()) === 0 &&
+        (await swim.locator('[data-testid="tag-chip"]').count()) === 0 &&
+        (await swim.locator('[data-testid="priority"]').count()) === 0,
+      await swim.innerHTML(),
+    );
+
+    // W-5, W-13 and W-15. At this width the today view opens the settings as a
+    // column beside the day rather than a dialog over it.
+    await swim.locator('[data-testid="calendar-settings"]').click();
+    const editor = page.locator('[data-testid="calendar-editor"]');
+    const besideDay = await page.evaluate(() => {
+      const pane = document.querySelector('[data-testid="calendar-editor"]').getBoundingClientRect();
+      const day = document.querySelector('[data-testid="calendar-day"]').getBoundingClientRect();
+      return pane.left >= day.right && pane.top < day.bottom;
+    });
+    check(
+      'the today view opens the settings beside the day, not as a dialog — W-15',
+      (await editor.getAttribute('data-pane')) === 'true' &&
+        (await editor.evaluate((el) => el.tagName)) === 'ASIDE' &&
+        besideDay &&
+        (await swim.getAttribute('data-open')) === 'true',
     );
     await page.locator('[data-testid="duration-minutes"]').fill('45');
-    await page.locator('[data-testid="calendar-editor-close"]').click();
+
+    // W-13. The note, its tags and the flag are in the settings now.
+    await editor.locator('[data-testid="note-body"]').click();
+    await page.keyboard.type('Bring goggles');
+    await editor.locator('[data-testid="tag-input"]').fill('sport');
+    await editor.locator('[data-testid="tag-input"]').press('Enter');
+    await editor.locator('[data-testid="priority"]').click();
+    await page.screenshot({ path: join(shots, 'calendar-pane.png') });
+    await swim.locator('[data-testid="calendar-settings"]').click();
+    await editor.waitFor({ state: 'detached' });
     swim = await rowByTitle(page, 'Swim');
+    await swim.locator('[data-testid="calendar-settings"]').click();
+    const kept = {
+      body: await editor.locator('[data-testid="note-body"]').inputValue(),
+      tags: await editor.locator('[data-testid="tag-remove"]').evaluateAll((xs) => xs.map((x) => x.getAttribute('aria-label'))),
+      priority: await editor.locator('[data-testid="priority"]').getAttribute('data-priority'),
+    };
     check(
-      'a duration shows on the row and in the day’s total — W-5',
-      (await swim.locator('[data-testid="calendar-settings"]').innerText()).includes('45m') &&
+      'the settings hold its note, its tags and its flag, and ⚙ again closes them — W-13, W-15',
+      kept.body === 'Bring goggles' && kept.tags.join().includes('sport') && kept.priority === 'high',
+      JSON.stringify(kept),
+    );
+    await editor.locator('[data-testid="calendar-editor-close"]').click();
+    await editor.waitFor({ state: 'detached' });
+    check(
+      'the button is the glyph alone, and the duration is in its label and the day’s total — W-5, W-14',
+      (await swim.locator('[data-testid="calendar-settings"]').innerText()).trim() === '⚙' &&
+        (await swim.locator('[data-testid="calendar-settings"]').getAttribute('data-minutes')) === '45' &&
         (await page.locator('[data-testid="day-total"]').innerText()).trim() === '45m',
       await swim.innerText(),
     );
@@ -1066,13 +1109,16 @@ async function main() {
       (await dentist.locator('[data-testid="calendar-settings"]').getAttribute('data-weekly')) === 'false',
       await dentist.innerText(),
     );
-    await dentist.locator('[data-testid="row-menu-button"]').click();
-    await page.locator('[data-testid="row-menu"] [data-action="calendar-edit"]').click();
+    await dentist.locator('[data-testid="calendar-settings"]').click();
+    check(
+      'the week view opens the settings as a modal dialog — W-13, W-15',
+      await page.locator('[data-testid="calendar-editor"]').evaluate((d) => d.tagName === 'DIALOG' && d.matches(':modal')),
+    );
     const fifthDate = await page.locator('[data-testid="calendar-day"]').nth(4).getAttribute('data-date');
     await page.locator('[data-testid="calendar-day-select"]').selectOption(fifthDate);
     await page.locator('[data-testid="calendar-editor-close"]').click();
     check(
-      'the menu’s day select moves it to another column — W-10',
+      'the day select moves it to another column — W-10',
       (await page
         .locator('[data-testid="calendar-day"]')
         .nth(4)
@@ -1082,21 +1128,30 @@ async function main() {
           .locator('[data-testid="title"]')
           .evaluateAll((inputs) => inputs.map((input) => input.value))).includes('Dentist'),
     );
-    // A column is a seventh of the page, so the row's chips wrap under the
-    // title rather than squeezing it to nothing or spilling into the next day.
+    // A column is a seventh of the page, so the row is its box, its title and
+    // `⚙` on one line — W-14 — with the title readable and nothing in the next day.
     const columnFit = await page.locator('[data-testid="calendar-day"]').evaluateAll((days) =>
       days.flatMap((day) => {
         const edge = day.getBoundingClientRect().right;
-        return [...day.querySelectorAll('[data-testid="row"]')].map((row) => ({
-          title: Math.round(row.querySelector('[data-testid="title"]').getBoundingClientRect().width),
-          spill: Math.round(Math.max(...[...row.querySelectorAll('*')].map((el) => el.getBoundingClientRect().right)) - edge),
-        }));
+        return [...day.querySelectorAll('[data-testid="row"]')].map((row) => {
+          const title = row.querySelector('[data-testid="title"]').getBoundingClientRect();
+          const gear = row.querySelector('[data-testid="calendar-settings"]').getBoundingClientRect();
+          return {
+            title: Math.round(title.width),
+            spill: Math.round(Math.max(...[...row.querySelectorAll('*')].map((el) => el.getBoundingClientRect().right)) - edge),
+            oneLine: Math.abs(gear.top + gear.height / 2 - (title.top + title.height / 2)) < 4,
+          };
+        });
       }),
     );
     check(
-      'and a row in a column keeps its title readable and its chips inside the day — W-3',
-      columnFit.length > 0 && columnFit.every((row) => row.title >= 64 && row.spill <= 1),
+      'and a row in a column is one line, its title readable, inside the day — W-3, W-14',
+      columnFit.length > 0 && columnFit.every((row) => row.title >= 64 && row.spill <= 1 && row.oneLine),
       JSON.stringify(columnFit),
+    );
+    check(
+      'and an empty day draws nothing under its header — W-14',
+      (await page.getByText('Nothing planned').count()) === 0,
     );
     const weekOverflow = await page.evaluate(() => document.body.scrollWidth - window.innerWidth);
     check('and the week overflows nothing sideways', weekOverflow <= 0, String(weekOverflow));
@@ -2540,6 +2595,25 @@ async function main() {
       (await titlesOf(page)).join('|'),
     );
     await page.screenshot({ path: join(shots, 'phone-timely.png'), fullPage: true });
+
+    // W-15 at this width: there is no right side, so the today view keeps the dialog.
+    await page.goto(`${page.url().split('#')[0]}#/calendar`);
+    await page.waitForSelector('[data-testid="calendar-page"][data-week="false"]');
+    await (await rowByTitle(page, 'Swim')).locator('[data-testid="calendar-settings"]').click();
+    check(
+      'on a phone the today view opens the settings as a modal dialog — W-15',
+      await page.locator('[data-testid="calendar-editor"]').evaluate((d) => d.tagName === 'DIALOG' && d.matches(':modal')),
+    );
+    await page.screenshot({ path: join(shots, 'phone-calendar-settings.png') });
+    // W-14. With no `⋮`, the dialog's Delete is a phone's one way to it. Here,
+    // after the last Done-view check, because a deleted row is archived (T-12).
+    await page.locator('[data-testid="calendar-delete"]').click();
+    await page.locator('[data-testid="calendar-editor"]').waitFor({ state: 'detached' });
+    check(
+      'and its Delete removes the activity — W-14',
+      !(await titlesOf(page)).includes('Swim'),
+      (await titlesOf(page)).join('|'),
+    );
 
     // W-3 at this width: the seven days are seven rows, today on top.
     await page.goto(`${page.url().split('#')[0]}#/calendar/week`);

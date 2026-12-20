@@ -48,8 +48,6 @@ export interface RowActionContext {
    * period lives.
    */
   editRepeat?: () => void;
-  /** W-5, W-7, W-10 to W-13. Opens the activity's settings dialog; absent as above. */
-  editCalendar?: () => void;
   /**
    * W-11. The calendar date this row is drawn under: a weekly activity on
    * several weekdays is a row in several columns, and each ticks its own.
@@ -136,22 +134,6 @@ export function rowActions(ctx: RowActionContext): RowAction[] {
         },
       ];
 
-  /**
-   * W-13. The row menu's copy of the settings button, for a phone and a
-   * keyboard — one entry for the one button.
-   */
-  const calendar: RowAction[] = !inCalendar
-    ? []
-    : [
-        {
-          name: 'calendar-edit',
-          label: 'Settings…',
-          menu: true,
-          enabled: ctx.editCalendar !== undefined,
-          run: () => ctx.editCalendar?.(),
-        },
-      ];
-
   return [
     {
       name: 'new-below',
@@ -217,7 +199,6 @@ export function rowActions(ctx: RowActionContext): RowAction[] {
     },
     ...dayMove,
     ...repeat,
-    ...calendar,
     {
       name: 'tags',
       label: node.tags.length === 0 ? 'Add tags' : `Tags (${node.tags.length})`,

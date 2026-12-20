@@ -421,6 +421,14 @@ so the keyboard stays in one column. `src/ui/CalendarChips.svelte` is the row's 
 count. `CalendarPage` draws the dialog off `calendarSettings`, not the row, because a day change moves the row to
 another column.
 
+**A calendar row is its box, its title and `⚙` — W-14.** No `⋮`, no X-39 chip, no tags, no flag: in a seventh of the
+page they wrapped the row onto three lines. Everything else about an activity is in `CalendarEditor`'s one `form`
+snippet — `PageTitle` (title and A-2's flag), the calendar fields, `NoteBody` with `TagEditor` beside its controls, and
+Delete, which is what a phone has instead of the `Delete` key. **In the today view at `lg` that form is a column on the
+right instead of a dialog (W-15)** — `pane`, chosen in `CalendarPage` from `MediaQuery`, the one breakpoint asked in
+script because a `<dialog>` and an `<aside>` are two elements. It is not the note pane: that pane's add line would file
+a row inside an activity (W-1).
+
 ### Attributes
 
 Any row carries **tags** (A-1) and a **priority** (A-2), and both are ordinary fields: one `set` op, last-writer-wins, a

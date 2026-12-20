@@ -225,25 +225,4 @@ describe('a calendar row — W-1, W-5, W-7, W-10', () => {
     expect(actionNamed(actions, 'new-inside')!.enabled).toBe(false);
     expect(actionNamed(actions, 'indent')!.enabled).toBe(false);
   });
-
-  it('opens the settings dialog from the menu, and only with one to open', () => {
-    const id = activity();
-    expect(actionNamed(menuActions(context(id, CALENDAR)), 'calendar-edit')!.enabled).toBe(false);
-    let opened = false;
-    const withEditor = { ...context(id, CALENDAR), editCalendar: () => (opened = true) };
-    actionNamed(rowActions(withEditor), 'calendar-edit')!.run();
-    expect(opened).toBe(true);
-  });
-
-  it('offers one settings entry and no repeat toggle — W-13', () => {
-    const id = activity();
-    expect(actionNamed(menuActions(context(id, CALENDAR)), 'calendar-edit')!.label).toBe('Settings…');
-    expect(actionNamed(rowActions(context(id, CALENDAR)), 'calendar-repeat')).toBeUndefined();
-  });
-
-  it('leaves every other list without either entry', () => {
-    const id = add(ROOT);
-    expect(actionNamed(rowActions(context(id)), 'calendar-edit')).toBeUndefined();
-    expect(actionNamed(rowActions(context(id)), 'calendar-repeat')).toBeUndefined();
-  });
 });

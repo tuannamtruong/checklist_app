@@ -3,8 +3,9 @@
   // from — and the one button that opens its settings.
   //
   // One button rather than a chip per field: duration, once or weekly, the
-  // weekdays and the count are one dialog (`CalendarEditor`), and the button
-  // reads as a summary of it — the duration, and `↻` while it repeats.
+  // weekdays and the count are one dialog (`CalendarEditor`). The glyph alone —
+  // W-14: in a seventh of the page a summary beside it was a second line, so the
+  // duration is in the label for a screen reader and in the dialog for everyone.
   import { carriedFrom, formatMinutes, isWeekly, shortWeekdayName } from '../core/calendar';
   import type { Node } from '../core/types';
 
@@ -20,9 +21,6 @@
 
   const carried = $derived(carriedFrom(node, now));
   const weekly = $derived(isWeekly(node));
-  const summary = $derived(
-    [node.minutes === null ? '' : formatMinutes(node.minutes), weekly ? '↻' : ''].filter(Boolean).join(' '),
-  );
 </script>
 
 <div class="flex shrink-0 items-center gap-1">
@@ -33,7 +31,7 @@
   {/if}
   <button
     type="button"
-    class="row-control rounded border border-line px-1.5 text-xs text-ink-muted hover:border-accent hover:text-accent"
+    class="row-control row-icon shrink-0 px-0.5 text-ink-faint hover:text-accent"
     aria-label={`Settings${node.minutes === null ? '' : `, takes ${formatMinutes(node.minutes)}`}, ${weekly ? 'repeats weekly' : 'once'}`}
     title="Settings"
     data-testid="calendar-settings"
@@ -41,6 +39,6 @@
     data-weekly={weekly}
     onclick={onedit}
   >
-    ⚙{summary === '' ? '' : ` ${summary}`}
+    ⚙
   </button>
 </div>

@@ -73,7 +73,6 @@
   let taggingOpen = $state(false);
   /** R-7. The row's repeat editor, opened from the chip or from the menu. */
   let repeatOpen = $state(false);
-  /** W-5 and W-10. The row's duration-and-day editor. */
 
   // A rename that arrives from outside — a peer's, in M2 — must show without
   // stealing what this device is halfway through typing. X-10 with a caret.
@@ -286,7 +285,7 @@
       bind:this={input}
       bind:value={draft}
       class="min-w-0 flex-1 bg-transparent px-1 py-1.5 text-sm outline-none placeholder:text-ink-faint {inCalendar
-        ? 'basis-18'
+        ? 'basis-16'
         : ''}"
       placeholder="Untitled"
       data-testid="title"
@@ -308,13 +307,16 @@
          whatever a row's tags do. A task only: the other two kinds are opened by
          the icon at the head of the row, and this is the slot a task spent on
          its checkbox — requirements.md §10.3. -->
-    {#if node.kind === 'task'}
+    <!-- W-14. A calendar row is its box, its title and `⚙`: the note, the tags,
+         the flag and every menu entry are in its settings, because a seventh of
+         the page wrapped them onto two more lines. -->
+    {#if node.kind === 'task' && !inCalendar}
       <BodyChip {id} title={node.title} filled={(node.body ?? '') !== ''} />
       <!-- K-13. One way only: a task that turned out to be a note is common, and
            the way back is K-5's menu like every other kind change. Not in
            Timely, which holds tasks and nothing else — R-1. Drawn while the row
            is hovered or holds the caret, which a tap on a phone gives too. -->
-      {#if !inTimely && !inCalendar}
+      {#if !inTimely}
         <button
           type="button"
           class="row-control row-icon shrink-0 text-ink-faint opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-accent focus-visible:opacity-100"
@@ -328,28 +330,31 @@
       {/if}
     {/if}
 
-    <!-- A-1 and A-2, right of the title: what the row is for, after what it is. -->
-    <TagChips tags={node.tags} />
-    {#if inTimely}
-      <!-- R-7. Only where there is a period to show: every other list's rows do
-           not repeat, and a chip saying so on all of them would be noise. -->
-      <RepeatChip {node} now={ctx.now} onedit={() => (repeatOpen = true)} />
-    {/if}
     {#if inCalendar}
-      <!-- W-5, W-7, W-8. Calendar rows only, for the reason the repeat chip is
-           Timely's only. -->
-      <CalendarChips {node} now={ctx.now} onedit={() => (calendarSettings.id = id)} />
-    {/if}
-    <PriorityFlag {session} {id} priority={node.priority} />
+      <!-- W-5, W-8, W-13. The one control a calendar row has beside its tick. -->
+      <CalendarChips
+        {node}
+        now={ctx.now}
+        onedit={() => (calendarSettings.id = calendarSettings.id === id ? null : id)}
+      />
+    {:else}
+      <!-- A-1 and A-2, right of the title: what the row is for, after what it is. -->
+      <TagChips tags={node.tags} />
+      {#if inTimely}
+        <!-- R-7. Only where there is a period to show: every other list's rows do
+             not repeat, and a chip saying so on all of them would be noise. -->
+        <RepeatChip {node} now={ctx.now} onedit={() => (repeatOpen = true)} />
+      {/if}
+      <PriorityFlag {session} {id} priority={node.priority} />
 
-    <RowMenu
-      ctx={{
-        ...ctx,
-        editTags: () => (taggingOpen = true),
-        editRepeat: () => (repeatOpen = true),
-        editCalendar: () => (calendarSettings.id = id),
-      }}
-    />
+      <RowMenu
+        ctx={{
+          ...ctx,
+          editTags: () => (taggingOpen = true),
+          editRepeat: () => (repeatOpen = true),
+        }}
+      />
+    {/if}
   </div>
 
   <!-- Under the row rather than inside it: the row is what a drop is measured

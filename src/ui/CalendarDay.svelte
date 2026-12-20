@@ -12,6 +12,7 @@
   import type { Session } from '../app/Session.svelte';
   import type { ViewState } from '../app/view-state.svelte';
   import type { RowFocus } from './focus.svelte';
+  import { calendarSettings } from './CalendarEditor.svelte';
   import QuickAdd from './QuickAdd.svelte';
   import TreeView from './TreeView.svelte';
 
@@ -73,9 +74,7 @@
     </div>
   {/if}
 
-  <TreeView {session} {view} {focus} parent={CALENDAR} {now} {only} {date} />
-
-  {#if only.size === 0}
-    <p class="px-2 py-2 text-xs text-ink-faint" data-testid="calendar-empty">Nothing planned.</p>
-  {/if}
+  <!-- W-15. The row whose settings are open is marked as X-41 marks an open
+       note's. W-14: an empty day is its header and nothing under it. -->
+  <TreeView {session} {view} {focus} parent={CALENDAR} {now} {only} {date} open={calendarSettings.id} />
 </section>

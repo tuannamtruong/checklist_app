@@ -1170,6 +1170,25 @@ nothing the chips said is lost. The dialog is drawn by `CalendarPage`, not by th
 another column, and a dialog the row owned closed under the control that moved it. A native `<dialog>` gives the top
 layer, Escape and the focus trap for nothing.
 
+W-14 took the summary off the button as well: the row is the checkbox, the title and `⚙`, and the duration lives in the
+button's label for a screen reader and in the dialog for everyone. The chips still on the row then — X-39's note link,
+the tags, the flag — and the `⋮` that was the row's third line in a seventh of the page all moved into the same dialog,
+under the same button, so one control is the whole of an activity bar its tick.
+
+| # | Option | What it costs |
+| --- | --- | --- |
+| A | **Everything behind `⚙`: the title and flag, the calendar fields, the note body with its tags, and Delete** — chosen | One form. `PageTitle`, `NoteBody` and `TagEditor` are the note pane's own, so nothing is drawn a new way |
+| B | A link to the note in the dialog, as X-39's chip is on a row | `#/n/<id>` of a calendar row draws `All` on the left — the calendar is not a list `listAbove` finds — so the reader leaves the calendar to write one line |
+| C | Keep `⋮` for Delete alone | A menu of one entry, and the third line of the row in a narrow column, which is what was asked away |
+
+**In the today view at `lg` the form is a column on the right instead (W-15).** The today view is one column a third of
+the page wide, so the dialog was covering room that was empty anyway; a column beside the day leaves the list readable
+while the note is written. The week has no such room — seven columns are the page — and below `lg` there is no right
+side, so both keep the dialog. Which container is drawn is `MediaQuery` from `svelte/reactivity`: a `<dialog>` and an
+`<aside>` are two elements rather than two styles of one, which is the one case where the breakpoint has to be asked in
+script. The column is not the note pane (X-21): that pane's add line would file a row *inside* an activity, which W-1
+forbids, and its route is `#/n/<id>`, which would take the calendar off the left.
+
 ### 25.14 What reopens it
 
 - **Fortnightly, or any period but a week.** `occurrenceOf` reads every period as weekly; a real use for another is a
