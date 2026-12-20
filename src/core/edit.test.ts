@@ -22,7 +22,6 @@ import {
   removeTag,
   restore,
   setBody,
-  setDay,
   setPriority,
   setEvery,
   setTags,
@@ -34,7 +33,7 @@ import {
 } from './edit';
 import { FakeContext, Session, titlesOf } from './test-support';
 import { childrenOf, parentOf } from './tree';
-import { AGENDA, ROOT, TIMELY, type NodeId } from './types';
+import { CALENDAR, ROOT, TIMELY, type NodeId } from './types';
 
 let ctx: FakeContext;
 let session: Session;
@@ -559,11 +558,11 @@ describe('deleting — T-7 and §3.1', () => {
   });
 });
 
-describe('the agenda — G-1, G-5, G-6', () => {
+describe('a root that is not the tree — W-1, W-10', () => {
   it('files a new item on the page’s day, in the create’s own set', () => {
-    const ops = createLastChild(session.tree, ctx, AGENDA, { title: 'Ring back', day: '2026-09-09' });
+    const ops = createLastChild(session.tree, ctx, CALENDAR, { title: 'Ring back', day: '2026-09-09' });
     expect(ops).toHaveLength(2);
-    expect(ops[0]).toMatchObject({ op: 'create', parent: AGENDA, kind: 'task' });
+    expect(ops[0]).toMatchObject({ op: 'create', parent: CALENDAR, kind: 'task' });
     expect(ops[1]).toMatchObject({ op: 'set', title: 'Ring back', day: '2026-09-09' });
   });
 
@@ -572,32 +571,13 @@ describe('the agenda — G-1, G-5, G-6', () => {
     expect(ops[1]).not.toHaveProperty('day');
   });
 
-  it('refuses to outdent a top-level agenda item into the tree', () => {
-    const ops = createLastChild(session.tree, ctx, AGENDA, { title: 'Ring back', day: '2026-09-08' });
+  it('refuses to outdent a top-level item into the tree', () => {
+    const ops = createLastChild(session.tree, ctx, CALENDAR, { title: 'Ring back', day: '2026-09-08' });
     session.apply(ops);
     const id = ops[0]!.id;
     expect(canOutdent(session.tree, id)).toBe(false);
     expect(outdent(session.tree, ctx.tick(), id)).toEqual([]);
-    expect(parentOf(session.tree, id)).toBe(AGENDA);
-  });
-
-  it('outdents a child of an agenda item as far as the item and no further', () => {
-    const top = createLastChild(session.tree, ctx, AGENDA, { title: 'Parcel', day: '2026-09-08' });
-    session.apply(top);
-    const child = createLastChild(session.tree, ctx.tick(), top[0]!.id, { title: 'Card' });
-    session.apply(child);
-    session.apply(outdent(session.tree, ctx.tick(), child[0]!.id));
-    expect(parentOf(session.tree, child[0]!.id)).toBe(AGENDA);
-    expect(canOutdent(session.tree, child[0]!.id)).toBe(false);
-  });
-
-  it('moves an item between the lists without moving it anywhere — G-6', () => {
-    const ops = createLastChild(session.tree, ctx, AGENDA, { title: 'Ring back', day: '2026-09-08' });
-    session.apply(ops);
-    const id = ops[0]!.id;
-    session.apply(setDay(session.tree, ctx.tick(), id, '2026-09-09'));
-    expect(session.tree.nodes[id]!.day).toBe('2026-09-09');
-    expect(parentOf(session.tree, id)).toBe(AGENDA);
+    expect(parentOf(session.tree, id)).toBe(CALENDAR);
   });
 });
 
@@ -670,9 +650,9 @@ describe('Timely — R-1 to R-6', () => {
     expect(canDrop(session.tree, second, first, 'before')).toBe(true);
   });
 
-  it('lets nothing cross between the three lists — G-1, R-1', () => {
+  it('lets nothing cross between the three lists — R-1, W-1', () => {
     const chorish = chore('Plants', '1d');
-    const filed = createLastChild(session.tree, ctx.tick(), AGENDA, {
+    const filed = createLastChild(session.tree, ctx.tick(), CALENDAR, {
       title: 'Parcel',
       day: '2026-09-08',
     });
@@ -687,6 +667,6 @@ describe('Timely — R-1 to R-6', () => {
     expect(moveTo(session.tree, ctx.tick(), shopping, TIMELY, null)).toEqual([]);
     // And each stays a move inside its own list.
     expect(canMoveTo(session.tree, chorish, TIMELY)).toBe(true);
-    expect(canMoveTo(session.tree, parcel, AGENDA)).toBe(true);
+    expect(canMoveTo(session.tree, parcel, CALENDAR)).toBe(true);
   });
 });

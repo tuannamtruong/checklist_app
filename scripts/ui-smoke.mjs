@@ -23,7 +23,6 @@ import {
   peerLog,
   playwright,
   seedInto,
-  seedLog,
   startPreview,
 } from './lib/harness.mjs';
 
@@ -721,98 +720,22 @@ async function main() {
     await page.locator('[data-testid="all-lists-link"]').click();
     await page.waitForSelector('[data-testid="tree"]');
 
-    // --- G-1 to G-7: Today and Tomorrow --------------------------------------
-    // The two lists are not the tree, so every check here is also a check that
-    // nothing leaked into `All` — requirements.md §4.4.
-    const agendaLinks = (await page.locator('[data-testid="agenda-link"]').allInnerTexts()).map(
-      (text) => text.trim(),
-    );
+    // --- G-1 to G-7, withdrawn: Today and Tomorrow ---------------------------
+    // The corner is `All` and the two lists that are not the tree, and an old
+    // bookmark of a day list is an unknown route like any other — X-11.
+    const cornerLinks = (
+      await page.locator('[data-testid="sidebar"] .border-b').first().locator('a').allInnerTexts()
+    ).map((text) => text.trim());
     check(
-      'Today and Tomorrow sit under All in the nav — G-7',
-      agendaLinks.join(',') === 'Today,Tomorrow',
-      agendaLinks.join(','),
+      'the corner is All, Timely and Calendar, and no day list — G-7 withdrawn',
+      cornerLinks.join(',') === 'All,Timely,Calendar',
+      cornerLinks.join(','),
     );
-
-    await page.locator('[data-testid="agenda-link"][data-agenda="today"]').click();
-    await page.waitForSelector('[data-testid="agenda-page"][data-agenda="today"]');
-    check(
-      'a day with nothing filed for it says so rather than reading as a lost list — G-4',
-      (await page.locator('[data-testid="agenda-empty"]').count()) === 1,
-      await page.locator('[data-testid="page-title"]').innerText(),
-    );
-
-    await page.locator('[data-testid="agenda-link"][data-agenda="tomorrow"]').click();
-    await page.waitForSelector('[data-testid="agenda-page"][data-agenda="tomorrow"]');
-    const agendaAdd = listAdd(page, 'quick-add');
-    await agendaAdd.fill('Collect the parcel');
-    await page.keyboard.press('Enter');
-    check(
-      'the same line files an item on the page’s own day — G-5',
-      (await titlesOf(page)).includes('Collect the parcel'),
-      (await titlesOf(page)).join('|'),
-    );
-
-    await page.locator('[data-testid="all-lists-link"]').click();
-    // The agenda page draws a tree of its own, so waiting for one would wait
-    // for the page being left: what says the navigation landed is that page
-    // going away.
-    await page.waitForSelector('[data-testid="agenda-page"]', { state: 'detached' });
-    check(
-      'and nothing in All holds it — G-1',
-      !(await titlesOf(page)).includes('Collect the parcel'),
-      (await titlesOf(page)).join('|'),
-    );
-
-    await page.locator('[data-testid="agenda-link"][data-agenda="tomorrow"]').click();
-    await page.waitForSelector('[data-testid="agenda-page"][data-agenda="tomorrow"]');
-    const parcel = await rowByTitle(page, 'Collect the parcel');
-    await parcel.locator('[data-testid="row-menu-button"]').click();
-    const dayEntry = page.locator('[data-testid="row-menu"] [data-action="move-to-today"]');
-    check(
-      'an item in Tomorrow offers exactly one day move, and it is the other list — G-6',
-      (await dayEntry.count()) === 1 &&
-        (await page.locator('[data-testid="row-menu"] [data-action="move-to-tomorrow"]').count()) === 0,
-      await page.locator('[data-testid="row-menu"]').innerText(),
-    );
-    await dayEntry.click();
-    check(
-      'taking it moves it into Today, and Tomorrow is empty again — G-6',
-      (await page.locator('[data-testid="agenda-empty"]').count()) === 1,
-      (await titlesOf(page)).join('|'),
-    );
-
-    await page.locator('[data-testid="agenda-link"][data-agenda="today"]').click();
-    await page.waitForSelector('[data-testid="agenda-page"][data-agenda="today"]');
-    check(
-      'and Today is where it now is — G-6',
-      (await titlesOf(page)).includes('Collect the parcel'),
-      (await titlesOf(page)).join('|'),
-    );
-
-    const rowMenuTree = await rowByTitle(page, 'Collect the parcel');
-    await rowMenuTree.locator('[data-testid="row-menu-button"]').click();
-    check(
-      'and the entry is now the other way round — G-6',
-      (await page.locator('[data-testid="row-menu"] [data-action="move-to-tomorrow"]').count()) === 1,
-    );
-    await page.keyboard.press('Escape');
-    await page.locator('[data-testid="row-menu"]').waitFor({ state: 'detached' });
-
-    await page.locator('[data-testid="all-lists-link"]').click();
-    await page.waitForSelector('[data-testid="agenda-page"]', { state: 'detached' });
-    const treeRow = await rowByTitle(page, 'Milk');
-    await treeRow.locator('[data-testid="row-menu-button"]').click();
-    check(
-      'a row in the tree is offered neither: it has no day and no list to move to — G-2',
-      (await page.locator('[data-testid="row-menu"] [data-action^="move-to-to"]').count()) === 0,
-    );
-    await page.keyboard.press('Escape');
-    await page.locator('[data-testid="row-menu"]').waitFor({ state: 'detached' });
 
     // --- R-1 to R-8: Timely --------------------------------------------------
-    // A third list that is not the tree, and the one place a tick does not
+    // A list that is not the tree, and the one place a tick does not
     // finish anything — requirements.md §4.5. X-32's widths are asked here
-    // because the entry it gains is the third of them: measured rather than
+    // because Timely is one of them: measured rather than
     // eyeballed, since what X-32 asks is that a click anywhere on the row
     // reaches the link, and a width is the only way to say that.
     const cornerWidths = await page.evaluate(() => {
@@ -820,19 +743,19 @@ async function main() {
         Math.round(document.querySelector(selector)?.getBoundingClientRect().width ?? 0);
       return {
         all: width('[data-testid="all-lists-link"]'),
-        today: width('[data-testid="agenda-link"][data-agenda="today"]'),
         timely: width('[data-testid="timely-link"]'),
+        calendar: width('[data-testid="calendar-link"]'),
       };
     });
     check(
       'All is the same full-width target its neighbours are — X-32',
-      cornerWidths.all > 0 && cornerWidths.all === cornerWidths.today,
+      cornerWidths.all > 0 && cornerWidths.all === cornerWidths.timely,
       JSON.stringify(cornerWidths),
     );
     check(
       'Timely sits with them, above the rule — R-8',
       (await page.locator('[data-testid="timely-link"]').innerText()).trim() === 'Timely' &&
-        cornerWidths.timely === cornerWidths.today,
+        cornerWidths.timely === cornerWidths.calendar,
       JSON.stringify(cornerWidths),
     );
 
@@ -968,7 +891,7 @@ async function main() {
     );
 
     // --- W-1 to W-10: Calendar ------------------------------------------------
-    // A fourth list that is not the tree: today by default, seven days on
+    // A second list that is not the tree: today by default, seven days on
     // request, a duration on each activity, and a tick that fades rather than
     // finishes — requirements.md §4.7.
     await page.locator('[data-testid="calendar-link"]').click();
@@ -1140,6 +1063,7 @@ async function main() {
             title: Math.round(title.width),
             spill: Math.round(Math.max(...[...row.querySelectorAll('*')].map((el) => el.getBoundingClientRect().right)) - edge),
             oneLine: Math.abs(gear.top + gear.height / 2 - (title.top + title.height / 2)) < 4,
+            gear: Math.round(gear.width * gear.height),
           };
         });
       }),
@@ -1148,6 +1072,12 @@ async function main() {
       'and a row in a column is one line, its title readable, inside the day — W-3, W-14',
       columnFit.length > 0 && columnFit.every((row) => row.title >= 64 && row.spill <= 1 && row.oneLine),
       JSON.stringify(columnFit),
+    );
+    // W-16. 18×24 was the glyph's line; the row's height is 30% more to hit.
+    check(
+      'and its ⚙ is at least 30% more to hit than the 18×24 it was — W-16',
+      columnFit.every((row) => row.gear >= 1.3 * 18 * 24),
+      JSON.stringify(columnFit.map((row) => row.gear)),
     );
     check(
       'and an empty day draws nothing under its header — W-14',
@@ -2466,6 +2396,8 @@ async function main() {
         givenName.endsWith(`-${ownId.slice(0, 4)}`),
       `${givenName} for ${ownId}`,
     );
+    const appVersion = (await page.locator('[data-testid="settings-app-version"]').innerText()).trim();
+    check('and the build it runs, as a git SHA — X-42', /^[0-9a-f]{7,}$/.test(appVersion), appVersion);
     // The screen as a device meets it, before anything has been typed into it.
     await page.screenshot({ path: join(shots, 'settings-unnamed.png'), fullPage: true });
 
@@ -3100,53 +3032,6 @@ async function main() {
       check('a finger that travels is a scroll and picks nothing up — T-16', !scrolled);
     } finally {
       await phone.close();
-    }
-
-    // --- G-3: the day turns, and the rollover costs no write ----------------
-    // Its own context because it owns the clock: the whole claim is that an
-    // item filed for tomorrow is in Today tomorrow *without anything being
-    // written*, and the only way to see that is to move the clock and read the
-    // folder on both sides of midnight.
-    const midnight = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    try {
-      await midnight.clock.install({ time: new Date('2026-09-08T10:00:00') });
-      const { device } = seedLog();
-      await seedInto(midnight);
-      const day = await midnight.newPage();
-      await day.goto(`${BASE_URL}#/tomorrow`);
-      await day.waitForSelector('[data-testid="agenda-page"][data-agenda="tomorrow"]');
-      await day.locator('[data-testid="quick-add"]:visible').fill('Collect the parcel');
-      await day.keyboard.press('Enter');
-      // The write debounce is a timer, and the clock is this test's now.
-      await day.clock.runFor(500);
-      check(
-        'an item filed for tomorrow is in Tomorrow and not in Today — G-3',
-        (await titlesOf(day)).includes('Collect the parcel'),
-        (await titlesOf(day)).join('|'),
-      );
-
-      const fileKey = `checklist:folder:checklist.${device}.ops.jsonl`;
-      const before = await day.evaluate((key) => localStorage.getItem(key), fileKey);
-
-      await day.clock.setFixedTime(new Date('2026-09-09T10:00:00'));
-      await day.locator('[data-testid="agenda-link"][data-agenda="today"]').click();
-      await day.waitForSelector('[data-testid="agenda-page"][data-agenda="today"]');
-      check(
-        'the next day it is in Today, with nothing having happened — G-3',
-        (await titlesOf(day)).includes('Collect the parcel'),
-        (await titlesOf(day)).join('|'),
-      );
-
-      await day.locator('[data-testid="agenda-link"][data-agenda="tomorrow"]').click();
-      await day.waitForSelector('[data-testid="agenda-page"][data-agenda="tomorrow"]');
-      const after = await day.evaluate((key) => localStorage.getItem(key), fileKey);
-      check(
-        'and Tomorrow is empty again, with the device file byte-identical — G-3',
-        (await day.locator('[data-testid="agenda-empty"]').count()) === 1 && after === before,
-        after === before ? 'unchanged' : 'the folder changed',
-      );
-    } finally {
-      await midnight.close();
     }
 
     // --- the view's scrollbar is dragged, not the field over it — X-31 ------

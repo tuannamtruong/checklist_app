@@ -45,7 +45,7 @@
   }
 
   function pathLabel(hit: SearchHit): string {
-    return pathLabelOf(session.tree, hit.id, hit.path, Date.now());
+    return pathLabelOf(session.tree, hit.id, hit.path);
   }
 </script>
 

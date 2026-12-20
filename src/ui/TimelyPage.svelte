@@ -1,7 +1,7 @@
 <script lang="ts">
-  // R-1 to R-8: Timely, the third list that is not the tree.
+  // R-1 to R-8: Timely, a list that is not the tree.
   //
-  // Like the agenda's page this adds no rendering of its own: K-8's line at the
+  // This adds no rendering of its own: K-8's line at the
   // top and T-14's tree under it, exactly as a list page has them. What it adds
   // is the period — the line files a row that repeats from the moment it exists
   // (R-2) — and the two things the list refuses: a kind other than a task, and a

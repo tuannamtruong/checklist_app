@@ -44,7 +44,7 @@
     view: ViewState;
     /** T-18. The menu's edits put the caret on what they made, as they do anywhere. */
     focus: RowFocus;
-    /** T-18. G-6's and R-4's clock, handed down as every other caller hands it. */
+    /** T-18. R-4's clock, handed down as every other caller hands it. */
     now: number;
     currentId: string | null;
     onNavigate?: (() => void) | undefined;

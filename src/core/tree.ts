@@ -81,10 +81,10 @@ export function resolveTree(nodes: NodeMap): ResolvedTree {
       path.push(cursor);
 
       const parent: ParentId = nodes[cursor]!.parent;
-      // G-1 and R-1. Three parents are not nodes, and none of them is a parent
-      // that failed to arrive: reading `agenda` as missing would repair every
-      // agenda item into the tree the moment it was folded, and `timely` every
-      // chore.
+      // R-1 and W-1. Three parents are not nodes, and none of them is a parent
+      // that failed to arrive: reading `timely` as missing would repair every
+      // chore into the tree the moment it was folded, and `calendar` every
+      // activity.
       if (isRoot(parent)) break;
       if (nodes[parent] === undefined) {
         // A half-synced folder can hold a child whose parent has not arrived.
@@ -242,8 +242,8 @@ export function sidebarChildren(tree: ResolvedTree, parent: ParentId): readonly 
 }
 
 /**
- * G-1 and R-1. Which of the three roots a node hangs under, walked through
- * T-6's repair. It tells an agenda item and a timely one from a tree row, and
+ * R-1 and W-1. Which of the three roots a node hangs under, walked through
+ * T-6's repair. It tells a timely item and an activity from a tree row, and
  * two things ask: a view naming the place a row came from — a breadcrumb, the
  * Done view's path, a search result's — and `canMoveTo`, which refuses a move
  * that would carry a row from one of the three lists into another.

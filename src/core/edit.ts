@@ -10,7 +10,7 @@
 import type { ConflictField, FieldValue } from './conflicts';
 import { keyBetween } from './order';
 import { cleanTags, sameTags } from './tags';
-import { dayKey } from './agenda';
+import { dayKey } from './day';
 import { dayBefore, formatRepeat, isMinutes, isRepeat, isTickedOn, occurrenceOf, type Repeat } from './calendar';
 import { isDue, nextDue, parsePeriod, periodOf } from './timely';
 import {
@@ -89,8 +89,9 @@ export interface CreateOptions {
    */
   tags?: readonly string[];
   /**
-   * G-5. The day an agenda item is filed for — the page's own day, so a row
-   * typed on Tomorrow is in Tomorrow rather than in Today for a moment.
+   * W-7. The day a calendar activity is filed for — the page's own day, so a
+   * row typed on Friday's column is in Friday's rather than in today's for a
+   * moment.
    */
   day?: string | null;
   /**
@@ -116,8 +117,8 @@ export function createSiblingBelow(
   const siblings = siblingNodes(tree, parent);
   const index = siblings.findIndex((node) => node.id === id);
   if (index === -1) return [];
-  // W-10's reason, and G-5's: a row typed under a Friday activity is a Friday
-  // activity, and one typed under a Tomorrow item is in Tomorrow. Null on every
+  // W-10's reason: a row typed under a Friday activity is a Friday activity.
+  // Null on every
   // row in the tree, so there it changes nothing.
   const sibling = siblings[index]!;
   return createAt(ctx, parent, keyAfter(siblings, index), {
@@ -277,9 +278,9 @@ export function setPriority(
 }
 
 /**
- * G-6. Moving an item between Today and Tomorrow, which is one field and not a
- * move at all: the two lists are a question about this day, so writing a new
- * one is the whole edit. It merges like a flag — last write wins, and a device
+ * G-2. The day a row carries — R-3's tick and C-1's restore write it. One
+ * field and not a move: a timely row's state is a question about this day, so
+ * writing a new one is the whole edit. It merges like a flag — last write wins, and a device
  * that filed it for a different day is a C-1 row rather than a lost item.
  */
 export function setDay(tree: ResolvedTree, ctx: EditContext, id: NodeId, day: string | null): Op[] {
@@ -520,8 +521,8 @@ export function indent(tree: ResolvedTree, ctx: EditContext, id: NodeId): Op[] {
 }
 
 export function canOutdent(tree: ResolvedTree, id: NodeId): boolean {
-  // G-1. Both roots stop it. Outdenting a top-level agenda item would ask for
-  // the parent of `agenda`, which is nothing, and land the item in the tree.
+  // R-1, W-1. Every root stops it. Outdenting a top-level chore would ask for
+  // the parent of `timely`, which is nothing, and land the item in the tree.
   return !isRoot(parentOf(tree, id));
 }
 
@@ -572,9 +573,9 @@ export function moveDown(tree: ResolvedTree, ctx: EditContext, id: NodeId): Op[]
 export function canMoveTo(tree: ResolvedTree, id: NodeId, newParent: ParentId): boolean {
   if (!tree.nodes[id]) return false;
   if (!isRoot(newParent) && !tree.nodes[newParent]) return false;
-  // G-1 and R-1. The three roots are three lists and nothing crosses between
-  // them: what is in Today was put there by hand and is not a row of any folder,
-  // and a chore that repeats is not a row of one either.
+  // R-1 and W-1. The three roots are three lists and nothing crosses between
+  // them: a chore that repeats is not a row of any folder, and neither is an
+  // activity.
   if (rootOf(tree, id) !== rootOf(tree, newParent)) return false;
   // R-1 and W-1. Timely and Calendar are one level deep, so no row in either
   // holds anything — a chore nested under a chore is a question about which of

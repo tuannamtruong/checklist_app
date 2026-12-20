@@ -7,7 +7,7 @@
 // `core/pictures.ts` plans — so nothing here can lose an op, and the worst a
 // failure here costs is a picture drawn as missing (P-5).
 
-import { dayKey } from '../core/agenda';
+import { dayKey } from '../core/day';
 import { isPictureName, type FolderAdapter } from '../core/folder';
 import {
   droppedPictures,

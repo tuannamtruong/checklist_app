@@ -7,8 +7,8 @@
   // tree; and the sync cycle runs from here, driven by activity and focus
   // rather than by a timer (S-19).
   import { isVisible } from '../core/tree';
-  import { dayKey, dayOfList } from '../core/agenda';
-  import { AGENDA, CALENDAR, ROOT, TIMELY } from '../core/types';
+  import { dayKey } from '../core/day';
+  import { CALENDAR, ROOT, TIMELY } from '../core/types';
   import { DEFAULT_PERIOD, formatPeriod } from '../core/timely';
   import { deviceId, suggestedDeviceName } from '../app/device';
   import { chooseFolder, type FolderChoice } from '../app/folder-choice';
@@ -24,7 +24,6 @@
   import { RowFocus } from './focus.svelte';
   import { panesFor } from './panes';
   import { searchHref } from '../app/router.svelte';
-  import AgendaPage from './AgendaPage.svelte';
   import ConflictsPage from './ConflictsPage.svelte';
   import DevicesPage from './DevicesPage.svelte';
   import DonePage from './DonePage.svelte';
@@ -56,8 +55,8 @@
   const dismissals = new Dismissals();
 
   /**
-   * G-3. What day it is, asked once and refreshed whenever the app comes back:
-   * the two lists turn over at midnight, and a tab left open overnight has to
+   * R-4, W-2. What day it is, asked once and refreshed whenever the app comes
+   * back: Timely and Calendar turn over at midnight, and a tab left open overnight has to
    * turn with them. The logic layer never reads a clock — this is the app layer
    * holding one and handing it down, exactly as `now()` is handed to an edit.
    */
@@ -86,14 +85,10 @@
 
   const folder = $derived(choice !== null && choice.kind === 'folder' ? choice : null);
   const currentId = $derived(router.route.name === 'node' ? router.route.id : null);
-  const todayOpen = $derived(router.route.name === 'today');
-  const tomorrowOpen = $derived(router.route.name === 'tomorrow');
-  const agendaList = $derived(todayOpen ? 'today' : 'tomorrow');
-  const agendaOpen = $derived(todayOpen || tomorrowOpen);
-  // R-8. A third list that is not the tree, so it is excluded from `listOpen`
-  // exactly as the two days are: the phone's bar gets its own line instead.
+  // R-8. A list that is not the tree, so it is excluded from `listOpen`: the
+  // phone's bar gets its own line instead.
   const timelyOpen = $derived(router.route.name === 'timely');
-  // W-2. The fourth, and today or the week is the route's.
+  // W-2. The calendar, and today or the week is the route's.
   const calendarOpen = $derived(router.route.name === 'calendar');
   const calendarWeek = $derived(router.route.name === 'calendar' && router.route.week);
   // A-7. The tags of the tree, gathered away from any one list — and, since the
@@ -148,7 +143,6 @@
       router.route.name !== 'unknown' &&
       !tagsOpen &&
       !doneOpen &&
-      !agendaOpen &&
       !timelyOpen &&
       !calendarOpen &&
       !conflictsOpen &&
@@ -233,9 +227,6 @@
   {#snippet topbar()}
     {#if listOpen && session}
       <QuickAdd {session} {focus} parent={listId ?? ROOT} />
-    {:else if agendaOpen && session}
-      <!-- G-5. The same line on a phone, filing under the page's own day. -->
-      <QuickAdd {session} {focus} parent={AGENDA} day={dayOfList(agendaList, now)} />
     {:else if timelyOpen && session}
       <!-- R-2. And on Timely, filing a row that repeats from the moment it
            exists. Tasks only, so the two kind buttons are not drawn — R-1. -->
@@ -260,8 +251,6 @@
     {dismissals}
     {topbar}
     {currentId}
-    {todayOpen}
-    {tomorrowOpen}
     {timelyOpen}
     {calendarOpen}
     {tagsOpen}
@@ -275,8 +264,6 @@
   >
     {#if conflictsOpen}
       <ConflictsPage {session} {dismissals} />
-    {:else if agendaOpen}
-      <AgendaPage {session} {view} {focus} list={agendaList} {now} />
     {:else if timelyOpen}
       <TimelyPage {session} {view} {focus} {now} />
     {:else if calendarOpen}

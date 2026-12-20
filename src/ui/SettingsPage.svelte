@@ -395,6 +395,9 @@
     <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
       <dt class="text-ink-faint">Device id</dt>
       <dd class="min-w-0 truncate font-mono" data-testid="settings-device-id">{session.deviceId}</dd>
+      <!-- X-42. The build, so two devices can be told apart by what they run. -->
+      <dt class="text-ink-faint">App version</dt>
+      <dd class="min-w-0 truncate font-mono" data-testid="settings-app-version">{__APP_VERSION__}</dd>
     </dl>
 
     <!-- PF-1, requirements.md §13. Written to the folder on every hide. -->

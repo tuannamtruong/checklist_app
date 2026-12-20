@@ -13,7 +13,6 @@
 import { formatMinutes, parseRepeat, repeatLabel } from './calendar';
 import { parsePeriod, periodLabel } from './timely';
 import {
-  AGENDA,
   CALENDAR,
   TIMELY,
   ROOT,
@@ -52,10 +51,7 @@ function quote(text: string): string {
 
 function labelOfParent(parent: ParentId, nodes: NodeMap): string {
   if (parent === ROOT) return 'All';
-  // G-1. The op names the parent, and the parent of both lists is one thing:
-  // which of the two an item is in is the `day` on the line after it.
-  if (parent === AGENDA) return 'Today or Tomorrow';
-  // R-1. The third list, and the line that follows says the day it is next due.
+  // R-1. The line that follows says the day it is next due.
   if (parent === TIMELY) return 'Timely';
   if (parent === CALENDAR) return 'Calendar';
   return quote(nodes[parent]?.title ?? parent);

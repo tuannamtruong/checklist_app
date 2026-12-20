@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { memoryFolder } from '../adapters/memory-folder';
 import { createFirstChild, createLastChild, createSiblingBelow } from '../core/edit';
 import { childrenOf } from '../core/tree';
-import { AGENDA, CALENDAR, ROOT, TIMELY } from '../core/types';
+import { CALENDAR, ROOT, TIMELY } from '../core/types';
 import { Session } from '../app/Session.svelte';
 import { ViewState } from '../app/view-state.svelte';
 import { actionNamed, menuActions, rowActions, type RowActionContext } from './actions';
@@ -31,16 +31,10 @@ let focus: RowFocus;
 
 function context(id: string, parent: string = ROOT): RowActionContext {
   const rows = visibleRows(session.tree, parent, (rowId) => view.isCollapsed(rowId));
-  // G-6 and R-4. The day the list is being read on, which the view hands down —
+  // R-4. The day the list is being read on, which the view hands down —
   // these tests file rows relative to the same clock, so they agree by
   // construction rather than by a frozen date.
   return { session, view, focus, rows, id, now: Date.now() };
-}
-
-/** G-5. One agenda item, filed for the day the caller names. */
-function fileFor(day: string): string {
-  return session.run((tree, ctx) => createLastChild(tree, ctx, AGENDA, { title: 'Parcel', day }))[0]!
-    .id;
 }
 
 function dayFrom(offset: number): string {
@@ -133,37 +127,6 @@ describe('visibleRows', () => {
   });
 });
 
-describe('the day move — G-6', () => {
-  it('offers the other list, and only the other list', () => {
-    const inToday = fileFor(dayFrom(0));
-    const names = rowActions(context(inToday, AGENDA)).map((action) => action.name);
-    expect(names).toContain('move-to-tomorrow');
-    expect(names).not.toContain('move-to-today');
-  });
-
-  it('turns around once the item is filed for a later day', () => {
-    const inTomorrow = fileFor(dayFrom(1));
-    const names = rowActions(context(inTomorrow, AGENDA)).map((action) => action.name);
-    expect(names).toContain('move-to-today');
-    expect(names).not.toContain('move-to-tomorrow');
-  });
-
-  it('is not offered at all in the tree, which has no day and no other list', () => {
-    const id = add(ROOT);
-    const names = rowActions(context(id)).map((action) => action.name);
-    expect(names).not.toContain('move-to-today');
-    expect(names).not.toContain('move-to-tomorrow');
-  });
-
-  it('runs as one `set day`, and the item stays where it is', () => {
-    const id = fileFor(dayFrom(1));
-    actionNamed(rowActions(context(id, AGENDA)), 'move-to-today')!.run();
-    expect(session.tree.nodes[id]!.day).toBe(dayFrom(0));
-    expect(session.tree.nodes[id]!.parent).toBe(AGENDA);
-    expect(rowActions(context(id, AGENDA)).map((a) => a.name)).toContain('move-to-tomorrow');
-  });
-});
-
 describe('a timely row — R-1, R-7', () => {
   function chore(every: string): string {
     return session.run((tree, ctx) =>
@@ -195,13 +158,6 @@ describe('a timely row — R-1, R-7', () => {
     expect(actionNamed(actions, 'move-up')!.enabled).toBe(true);
     expect(menuActions(context(second, TIMELY)).map((a) => a.name)).not.toContain('move-up');
     expect(first).not.toBe(second);
-  });
-
-  it('offers no day move: a chore is in no list that a day names — G-6', () => {
-    const id = chore('1d');
-    const actions = rowActions(context(id, TIMELY));
-    expect(actionNamed(actions, 'move-to-tomorrow')).toBeUndefined();
-    expect(actionNamed(actions, 'move-to-today')).toBeUndefined();
   });
 
   it('leaves the rows of every other list without a repeat entry', () => {

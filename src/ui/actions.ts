@@ -12,10 +12,9 @@
 // to do a thing the finger already does — requirements.md §3.1.
 
 import * as edit from '../core/edit';
-import { dayKey, nextDayKey } from '../core/agenda';
 import { childrenOf, parentOf, rootOf } from '../core/tree';
 import { periodOf, periodLabel } from '../core/timely';
-import { AGENDA, CALENDAR, KINDS, TIMELY, type Kind, type NodeId } from '../core/types';
+import { CALENDAR, KINDS, TIMELY, type Kind, type NodeId } from '../core/types';
 import type { Session } from '../app/Session.svelte';
 import type { ViewState } from '../app/view-state.svelte';
 import type { RowFocus } from './focus.svelte';
@@ -28,9 +27,8 @@ export interface RowActionContext {
   rows: readonly VisibleRow[];
   id: NodeId;
   /**
-   * G-6 and R-4. The day this list is being read on, handed in rather than read
-   * here: which day move an agenda item offers depends on it, and so does what
-   * a timely row's tick means. `core/` may not read a clock and this layer may,
+   * R-4. The day this list is being read on, handed in rather than read here:
+   * what a timely row's tick means depends on it. `core/` may not read a clock and this layer may,
    * but a page that turns over at midnight has to turn its rows over with it.
    */
   now: number;
@@ -77,7 +75,7 @@ const KIND_LABELS: Record<Kind, string> = {
 };
 
 export function rowActions(ctx: RowActionContext): RowAction[] {
-  const { session, view, focus, rows, id, now } = ctx;
+  const { session, view, focus, rows, id } = ctx;
   const tree = session.tree;
   const node = tree.nodes[id];
   if (!node) return [];
@@ -87,35 +85,9 @@ export function rowActions(ctx: RowActionContext): RowAction[] {
     if (created) focus.request(created.id);
   };
 
-  /**
-   * G-6. An agenda item's one extra control: the other list. Which entry it is
-   * follows from the day the item carries, so a row offers one move rather than
-   * two, and a row in the tree offers neither — it has no day and no list to be
-   * moved to. The clock is read here rather than in `core/`, where nothing may
-   * read one.
-   */
   const root = rootOf(tree, id);
-  const inAgenda = root === AGENDA;
   const inTimely = root === TIMELY;
   const inCalendar = root === CALENDAR;
-  const today = dayKey(now);
-  const filedForToday = node.day === null || node.day <= today;
-  const dayMove: RowAction[] = !inAgenda
-    ? []
-    : [
-        {
-          name: filedForToday ? 'move-to-tomorrow' : 'move-to-today',
-          label: filedForToday ? 'Move to Tomorrow' : 'Move to Today',
-          menu: true,
-          enabled: true,
-          run: () => {
-            const at = Date.now();
-            const day = filedForToday ? nextDayKey(at) : dayKey(at);
-            session.run((t, c) => edit.setDay(t, c, id, day));
-          },
-        },
-      ];
-
   /**
    * R-7. A timely row's one extra control, and the row menu's copy of the chip:
    * a phone reaches the menu, and §3.1 asks that everything a row can do be in
@@ -197,7 +169,6 @@ export function rowActions(ctx: RowActionContext): RowAction[] {
         focus.request(id);
       },
     },
-    ...dayMove,
     ...repeat,
     {
       name: 'tags',

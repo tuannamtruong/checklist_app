@@ -9,7 +9,7 @@
 // job, and a picture brought back by undo, T-13 or a conflict's losing value
 // still draws until the day it is removed.
 
-import { dayKey } from './agenda';
+import { dayKey } from './day';
 import { PICTURES } from './folder';
 import { pictureNames } from './markup';
 import type { NodeMap } from './types';

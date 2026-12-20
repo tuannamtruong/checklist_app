@@ -24,6 +24,7 @@ History of project's decision. The situation, its options and resolution.
 | [Retiring the cloud-app launcher](#16-retiring-the-cloud-app-launcher) | Remove X-17 outright — no catalog, no stored provider, no launch capability | -  keeping the button and dropping only the picker<br>-  a free-text command instead of a catalog<br>-  detecting the provider from the folder's path |
 | [Development on its own port](#22-development-on-its-own-port) | Every server this repository runs on `38532`, the bundle's helper alone on `38531` | -  one shared port, with `make dev` closing the helper<br>-  `make dev` alone moved, preview left on `38531`<br>-  a dev-only prefix on every `localStorage` key |
 | [Pictures in a body](#23-pictures-in-a-body) | A shared `pictures/` folder named by content hash, a Markdown image mark in the body, renamed `del_<date>_` and removed after 30 days | -  keeping pictures out<br>-  a `data:` URI inside the body<br>-  one picture file per device<br>-  a read-only path to a file put there by hand<br>-  a sweep, an emptied file, or the intent in `localStorage` |
+| [Retiring Today and Tomorrow](#26-retiring-today-and-tomorrow) | Read `agenda` as `root` at the decoder, and leave every file alone | -  hiding the entries and keeping the code<br>-  an unknown parent left to T-6's repair<br>-  a pass moving the items into Calendar |
 | [Calendar: where activities live](#251-where-activities-live) | A fourth root, `calendar` | -  agenda items with a weekday<br>-  a Calendar folder in the tree<br>-  a file of its own |
 | [Calendar: repeating or one-time](#252-repeating-or-one-time) | `every` `7d` or null, the weekday read from `day` | -  a `repeat` boolean<br>-  a `weekday` field<br>-  two kinds |
 | [Calendar: what a tick writes](#253-what-a-tick-writes) | `ticked`, the date of the occurrence ticked | -  `done`<br>-  reusing `day`<br>-  a list of ticked dates |
@@ -715,6 +716,9 @@ a bound.
 
 ## 18. Today and Tomorrow
 
+Withdrawn on 2026-12-20 — [§26 Retiring Today and Tomorrow](#26-retiring-today-and-tomorrow). What follows is why it was
+built the way it was.
+
 Two lists that are not the tree, and one sentence to satisfy: an item put in Tomorrow is in Today a day later. The
 question was never what the lists look like — it was what makes that sentence true on four devices that are rarely awake
 at the same time.
@@ -1201,3 +1205,32 @@ forbids, and its route is `#/n/<id>`, which would take the calendar off the left
   [§25.11 Linking to a tree task or a Timely item](#2511-linking-to-a-tree-task-or-a-timely-item) B.
 - **Wanting last week's one-time activities back.** Search finds them today; an archive of past occurrences is the next
   step, not a field.
+
+## 26. Retiring Today and Tomorrow
+
+G-1 to G-7 were taken out on 2026-12-20, at the owner's request: the two nav entries, `#/today` and `#/tomorrow`, the
+page, the row menu's day move, and `AGENDA` as a root. What made them cheap to build makes them cheap to remove — their
+items were ordinary rows under a parent that is not a node, so nothing in the merge, the conflict rows or compaction
+ever knew they existed. `day` stays, because R-4's countdown and W-7's dates are the same field.
+
+What is left is the files. Every device that ever filed an item for a day has `create` and `move` ops naming `agenda`,
+in a folder this device may not rewrite, and on peers not yet updated.
+
+### 26.1 The options
+
+| # | Option | What it costs |
+| --- | --- | --- |
+| A | **Read `agenda` as `root` at the decoder** — chosen | One line in `src/core/op-log.ts`, the rename `list` already gets — [§11 Retiring the `list` kind](#11-retiring-the-list-kind). The items are rows in `All`, nothing is written, and a peer on the old build still shows them in Today until it is updated |
+| B | Hide the nav entries and keep the code | `AGENDA` stays in `isRoot`, `rootOf`, `canMoveTo` and every walk that stops at a root, for a list nobody can open. The items are unreachable rather than gone |
+| C | Remove `AGENDA` and leave the parent unknown | T-6's missing-parent repair puts the items in `All` anyway, and raises a re-rooting row for every one of them, forever — the conflicts page full of a migration |
+| D | A pass that moves the items into Calendar | Calendar holds tasks one level deep, and an agenda item could be a note or own children. A second thing that writes a log beside compaction, for rows A already shows |
+
+**A was taken**, for the reason [§11 Retiring the `list` kind](#11-retiring-the-list-kind) gives: the decoder is where a
+value from an older build arrives in this build's vocabulary, and `root` is a parent every build has, so a peer reads
+what this one writes without noticing.
+
+### 26.2 What reopens it
+
+A day list that Calendar does not already answer. A one-time activity on today's or tomorrow's date is the item the two
+lists held, so what would reopen it is a list of rows that are *not* activities — tree rows filed for a day, which is
+[§18.3 What reopens it](#183-what-reopens-it)'s scheduling feature rather than these two lists back.

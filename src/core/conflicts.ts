@@ -20,7 +20,7 @@ import { opVectors, type DeviceOps } from './merge';
 import { concurrent } from './sclock';
 import { parsePeriod, periodLabel } from './timely';
 import type { ResolvedTree } from './tree';
-import { AGENDA, CALENDAR, ROOT, TIMELY, type DeviceId, type NodeId, type Op, type ParentId } from './types';
+import { CALENDAR, ROOT, TIMELY, type DeviceId, type NodeId, type Op, type ParentId } from './types';
 
 /** The fields two devices can write independently. */
 export type ConflictField =
@@ -277,7 +277,6 @@ export function describeValue(field: ConflictField, value: FieldValue, tree: Res
     return value.join(', ');
   }
   if (field === 'parent') {
-    if (value === AGENDA) return 'Today or Tomorrow';
     if (value === TIMELY) return 'Timely';
     if (value === CALENDAR) return 'Calendar';
     if (value === ROOT || typeof value !== 'string') return 'the top level';

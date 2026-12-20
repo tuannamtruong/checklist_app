@@ -102,7 +102,7 @@
                 <span class="min-w-0 flex-1 truncate text-sm">{node.title || 'Untitled'}</span>
               </span>
               <span class="truncate pl-6 text-xs text-ink-faint" data-testid="tagged-path">
-                {pathLabelOf(session.tree, row.id, row.path, Date.now())}
+                {pathLabelOf(session.tree, row.id, row.path)}
               </span>
             </a>
           </li>

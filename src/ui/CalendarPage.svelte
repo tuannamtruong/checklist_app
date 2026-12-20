@@ -11,7 +11,7 @@
   // and below `lg` there is no right side, so both keep the dialog.
   import { onDestroy } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { dayKey } from '../core/agenda';
+  import { dayKey } from '../core/day';
   import { weekDays } from '../core/calendar';
   import { CALENDAR } from '../core/types';
   import { CALENDAR_HREF, CALENDAR_WEEK_HREF } from '../app/router.svelte';

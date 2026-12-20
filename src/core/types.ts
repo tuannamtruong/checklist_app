@@ -11,25 +11,19 @@ export type NodeId = string;
 export const ROOT = 'root';
 
 /**
- * G-1. The second parent that is not a node: Today and Tomorrow hang here
- * rather than in the tree, so nothing in `All` holds them and nothing in them
- * belongs to a folder. Which of the two lists an item is in is not stored — it
- * is `day` compared with today, which is what makes G-3's rollover a read
- * rather than a write. requirements.md §4.4.
- */
-export const AGENDA = 'agenda';
-
-/**
- * R-1. The third, and the same trick a third time: Timely's repeating check
- * items hang here rather than in the tree or in the agenda. What tells it from
- * `agenda` is not the parent but what a tick means — ticking an item under it
- * files it for its next due day instead of finishing it, so `done` is never
- * written and the row never leaves the list. requirements.md §4.5.
+ * R-1. The second parent that is not a node: Timely's repeating check items
+ * hang here rather than in the tree, so nothing in `All` holds them. Ticking an
+ * item under it files it for its next due day instead of finishing it, so
+ * `done` is never written and the row never leaves the list.
+ * requirements.md §4.5.
+ *
+ * G-1's `agenda` was the second until Today and Tomorrow were withdrawn, and
+ * `core/op-log.ts` reads a parent of `agenda` in an older file as `root`.
  */
 export const TIMELY = 'timely';
 
 /**
- * W-1. The fourth: Calendar's activities, a week of them divided by weekday.
+ * W-1. The third: Calendar's activities, a week of them divided by weekday.
  * Like `timely` it holds tasks one level deep, and like it a tick never writes
  * `done` — it writes `ticked`, the date of the occurrence ticked, so a weekly
  * activity is unticked next week because the date stops matching.
@@ -37,17 +31,17 @@ export const TIMELY = 'timely';
  */
 export const CALENDAR = 'calendar';
 
-export type ParentId = NodeId | typeof ROOT | typeof AGENDA | typeof TIMELY | typeof CALENDAR;
+export type ParentId = NodeId | typeof ROOT | typeof TIMELY | typeof CALENDAR;
 
 /**
  * The parents that are not nodes. Every walk that climbs a parent chain stops
  * at one of these, and `resolveTree` must not read one as a node that failed to
- * arrive — a missing-parent repair would put an agenda item in the tree.
+ * arrive — a missing-parent repair would put a chore in the tree.
  */
-export const ROOTS: readonly ParentId[] = [ROOT, AGENDA, TIMELY, CALENDAR];
+export const ROOTS: readonly ParentId[] = [ROOT, TIMELY, CALENDAR];
 
 export function isRoot(parent: ParentId): boolean {
-  return parent === ROOT || parent === AGENDA || parent === TIMELY || parent === CALENDAR;
+  return parent === ROOT || parent === TIMELY || parent === CALENDAR;
 }
 
 /**
@@ -129,10 +123,9 @@ export interface Node {
   /** A-2. Never absent: an unflagged row carries `none`. */
   priority: Priority;
   /**
-   * G-2. The day an agenda item is filed for, as `YYYY-MM-DD` in the writing
-   * device's own local time, and null on every row in the tree. Today is every
-   * agenda item whose day has come; Tomorrow is every one whose day has not —
-   * `core/agenda.ts` is the only module that compares one.
+   * G-2. A day as `YYYY-MM-DD` in the writing device's own local time: when a
+   * timely item is next due (R-4), a calendar activity's date or weekday (W-7),
+   * and null on every row in the tree. `core/day.ts` names one.
    */
   day: string | null;
   /**
@@ -199,9 +192,9 @@ export interface SetOp extends OpBase {
   tags?: readonly string[];
   priority?: Priority;
   /**
-   * G-2, G-6. Moving an item between the two lists is this field and no other —
-   * and R-3's tick is this field as well, carrying the day the item next comes
-   * due rather than a tick that would take the row out of the list.
+   * G-2. R-3's tick is this field, carrying the day the item next comes due
+   * rather than a tick that would take the row out of the list, and so is
+   * W-10's move of an activity to another day.
    */
   day?: string | null;
   /**

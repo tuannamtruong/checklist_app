@@ -11,10 +11,10 @@ folder section, drag and drop, tags and priority with a filter, and the quick-ad
 rather than four (`list` is gone), one control for a kind change rather than two, a sidebar one level deep — and one
 addition, a pasted paragraph becoming one row per line. M7 is bold and headings in a note body, as marks inside the body
 string, and M8 opens a note beside the list rather than instead of it — from the icon, which navigates, and from the
-caret (X-30), which does not. M9 is Today and Tomorrow, two lists that are not the tree, and M10 is Timely, a third one
-for the check items that come back — both are a parent that is not a node and a `day` compared with today, so nothing
-happens at midnight on any device. M12 is Calendar, a fourth such list: activities with a duration, divided by weekday,
-today or seven days on. The production tree is `src/`, driven by `package.json`.
+caret (X-30), which does not. M9 was Today and Tomorrow, two lists that are not the tree, since withdrawn. M10 is
+Timely, a list for the check items that come back — a parent that is not a node and a `day` compared with today, so
+nothing happens at midnight on any device. M12 is Calendar, a second such list: activities with a duration, divided by
+weekday, today or seven days on. The production tree is `src/`, driven by `package.json`.
 
 ## Development
 
@@ -342,41 +342,34 @@ level is behind a disclosure and **starts closed** (T-17): `sidebarOpen` in `src
 nav and the page are two drawings and neither moves the other. Deeper than that is the tree view's, which is what draws
 the nesting.
 
-### Today and Tomorrow
+### Roots, and the day
 
-Two lists that are **not** the tree — G-1 to G-7, requirements.md §4.4. `AGENDA` in `src/core/types.ts` is a second
-parent that is not a node, exactly as `ROOT` is, and an item under it carries `day` (`YYYY-MM-DD`, local): Today is
-every agenda item whose day has come, Tomorrow every one whose day has not. **The rollover is a read.** Nothing is
-written at midnight and nothing can race — an item filed for tomorrow is in Today tomorrow because the comparison says
-so, on every device at its own midnight. past_decision.md §18 says what a `move`-writing rollover would have cost.
+Today and Tomorrow (G-1 to G-7, M9) are **withdrawn** — requirements.md §4.4, past_decision.md §26. `AGENDA` is gone,
+and `readParent` in `src/core/op-log.ts` reads a parent of `agenda` in an older file as `root`, so those items are rows
+in `All` and nothing is rewritten — the rename `list` already gets. An old `#/today` bookmark is X-11's recovery page.
 
-`src/core/agenda.ts` is the whole of it: `dayKey`, `nextDayKey`, `agendaRows` and `agendaIds`, over a `now` the caller
-passes in — the logic layer still reads no clock. `src/ui/AgendaPage.svelte` is one page asked about two days, reusing
-K-8's line (which files under the page's day) and `TreeView`'s `only` set, which is A-4's filter mechanism with a second
-caller. The nav entries sit in the corner's own block, under `All` and **above** the rule that starts the tree's rows,
-in the corner's weight and colour and with no glyph — so they are pinned where `All` is rather than scrolling with the
-lists, and the open one is marked by its background alone.
+**Three roots, and every walk that climbs a parent chain stops at one.** `isRoot` in `types.ts` is what they call:
+`resolveTree`'s cycle and missing-parent walks — reading `timely` as a parent that failed to arrive would repair every
+chore into `All` — the T-7 tombstone walk, `ancestorsOf`, `isAncestorOrSelf`, `listAbove`, `canRestore` and
+`canOutdent`, which is what stops Shift-Tab pushing a top-level chore into the tree. `rootOf` answers which root a row
+hangs under, and `src/ui/paths.ts` is the one place that turns that into a word: `All`, `Timely` or `Calendar`, for the
+breadcrumb, the Done view and search.
 
-**More roots mean every walk that stopped at one now stops at three.** `isRoot` in `types.ts` is what they call:
-`resolveTree`'s cycle and missing-parent walks — reading `agenda` as a parent that failed to arrive would repair every
-agenda item into `All` — the T-7 tombstone walk, `ancestorsOf`, `isAncestorOrSelf`, `listAbove`, `canRestore` and
-`canOutdent`, which is what stops Shift-Tab pushing a top-level agenda item into the tree. `rootOf` answers which root a
-row hangs under, and `src/ui/paths.ts` is the one place that turns that into a word: `All`, `Today`, `Tomorrow`,
-`Timely` or `Calendar`, for the breadcrumb, the Done view and search.
-
-The items are otherwise ordinary rows — same ops, same merge, same Done view, same search, same conflict rows. `day` is
-an ordinary last-writer-wins field: `op-log.ts` reads and writes it, `compact.ts` drops a superseded one, `conflicts.ts`
-offers the one that lost, and `edit.ts`'s `setDay` is both the G-6 menu control and the C-1 restore.
+`day` (`YYYY-MM-DD`, local) outlived the lists it was added for (G-2): it is Timely's next due day and Calendar's date
+or weekday. It is an ordinary last-writer-wins field — `op-log.ts` reads and writes it, `compact.ts` drops a superseded
+one, `conflicts.ts` offers the one that lost, and `edit.ts`'s `setDay` is both R-3's tick and the C-1 restore.
+`dayKey` in `src/core/day.ts` is the app's one notion of a local day, over a `now` the caller passes in — the logic
+layer still reads no clock. The nav entries for the two lists sit in the corner's own block, under `All` and **above**
+the rule that starts the tree's rows, in the corner's weight and colour and with no glyph.
 
 ### Timely
 
-A third list that is not the tree either — R-1 to R-8, requirements.md §4.5. `TIMELY` is a third parent beside `ROOT`
-and `AGENDA`, holding **tasks only, one level deep**: `canMoveTo` refuses a move whose root would change and a move
+A list that is not the tree — R-1 to R-8, requirements.md §4.5. `TIMELY` is a second parent beside `ROOT`, holding **tasks only, one level deep**: `canMoveTo` refuses a move whose root would change and a move
 *into* a timely row, so indent, `Alt-↓` and a drop-inside are refused by the model rather than by each view.
 
 **A tick does not write `done`.** `tickTimely` in `src/core/edit.ts` writes one `set day` carrying the day the item is
 next due, so T-11 never takes the row out of the list and T-12's archive never collects a chore that has no end. Due is
-`day <= today` and waiting is `day > today` — G-3's comparison asked a third question — and the row is drawn ticked and
+`day <= today` and waiting is `day > today` — and the row is drawn ticked and
 muted while it waits. Un-ticking is the same op writing today.
 
 **The countdown starts at the tick.** `nextDue` in `src/core/timely.ts` is a function of `now` and the period alone; the
@@ -388,12 +381,12 @@ a recurrence grammar would have cost.
 
 `src/ui/TimelyPage.svelte` is the page, `src/ui/RepeatChip.svelte` the control on the row and
 `src/ui/RepeatEditor.svelte` the count-and-unit editor it opens — the shape `TagChips`/`TagEditor` already had. The nav
-entry sits with `All` and the two days, above the rule (R-8), and X-32 gave all four the same full-width target.
+entry sits with `All` and Calendar, above the rule (R-8), and X-32 gave all three the same full-width target.
 
 ### Calendar
 
-A fourth list that is not the tree — W-1 to W-10, requirements.md §4.7. `CALENDAR` is a fourth parent beside `ROOT`,
-`AGENDA` and `TIMELY`, holding **tasks only, one level deep** — `canMoveTo` refuses a move into a calendar row exactly as
+A second list that is not the tree — W-1 to W-16, requirements.md §4.7. `CALENDAR` is a third parent beside `ROOT` and
+`TIMELY`, holding **tasks only, one level deep** — `canMoveTo` refuses a move into a calendar row exactly as
 it refuses one into a timely row. An activity has a duration (`minutes`, 1–1440) and no start time, and a day is a stack
 of activities in sibling order.
 
@@ -422,7 +415,8 @@ count. `CalendarPage` draws the dialog off `calendarSettings`, not the row, beca
 another column.
 
 **A calendar row is its box, its title and `⚙` — W-14.** No `⋮`, no X-39 chip, no tags, no flag: in a seventh of the
-page they wrapped the row onto three lines. Everything else about an activity is in `CalendarEditor`'s one `form`
+page they wrapped the row onto three lines. `⚙` is the row's full height and no wider than its glyph (W-16), so the
+target grew without taking width from the title. Everything else about an activity is in `CalendarEditor`'s one `form`
 snippet — `PageTitle` (title and A-2's flag), the calendar fields, `NoteBody` with `TagEditor` beside its controls, and
 Delete, which is what a phone has instead of the `Delete` key. **In the today view at `lg` that form is a column on the
 right instead of a dialog (W-15)** — `pane`, chosen in `CalendarPage` from `MediaQuery`, the one breakpoint asked in
@@ -503,6 +497,8 @@ is the third and last nav entry, beside Search and Done. Five things sit on it, 
   them, including this one. A device arrives already named (D-5): `src/core/device-name.ts` shapes
   `platform-browser-id4` — `Win-Chro-a3f1` — off the user-agent string `src/app/device.ts` reads, and `Session.open`
   applies it only to a header carrying no name, so a typed one is never overwritten.
+- **The app version** (X-42), beside the device id: the short git SHA, read once per build by `vite.config.ts` into the
+  `__APP_VERSION__` define. Not read at runtime — the phone and the Windows bundle have no git.
 - **The log** (D-4). `#/logs` reads this device's own ops back newest first through `src/core/log-view.ts`, with the
   header line's vector above them. Nothing on that page writes.
 - **The theme** (X-13). `src/core/themes.ts` is the catalog of six ids, `src/app.css` holds one eleven-token palette per

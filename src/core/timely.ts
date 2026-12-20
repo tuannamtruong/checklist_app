@@ -1,9 +1,9 @@
-// R-1 to R-8: Timely, the third list — the check items that come back.
+// R-1 to R-8: Timely — the check items that come back.
 //
-// The list is a third root and one field, and the state of an item is a date
+// The list is a root of its own and one field, and the state of an item is a date
 // comparison rather than anything stored: an item records the day it is next
-// due, so "due" is `day <= today` and "waiting" is `day > today`. That is G-3's
-// read asked a third question, which is why nothing here happens at midnight
+// due, so "due" is `day <= today` and "waiting" is `day > today`. That is a
+// read rather than a write, which is why nothing here happens at midnight
 // and nothing here can race — requirements.md §4.5, past_decision.md §19.
 //
 // The tick is the only write, and it writes `now + every`. The day the item was
@@ -13,7 +13,7 @@
 // No clock here. `now` is a parameter, exactly as it is everywhere else in this
 // layer, so a test asserts a boundary rather than waiting for one.
 
-import { dayKey } from './agenda';
+import { dayKey } from './day';
 import { childrenOf, type ResolvedTree } from './tree';
 import { TIMELY, type Node, type NodeId } from './types';
 
@@ -54,8 +54,8 @@ export function isPeriod(value: unknown): value is string {
  * The period a row repeats at, forgiving whatever it carries.
  *
  * A timely row written by a build that predates R-2, or by a hand edit, has no
- * period and is read as daily rather than as broken — the same forgiving read
- * `agendaRows` gives an item carrying no day at all.
+ * period and is read as daily rather than as broken, for the reason `isDue`
+ * reads an item carrying no day at all as due.
  */
 export function periodOf(node: Node): Period {
   return parsePeriod(node.every) ?? DEFAULT_PERIOD;
@@ -117,8 +117,8 @@ export function nextDue(now: number, period: Period): string {
  * is not due is waiting, and the box is ticked for exactly as long as that is
  * true.
  *
- * An item carrying no day at all is due, for the reason `agendaRows` shows a
- * dayless item in Today: a row that has never been ticked is a row to do.
+ * An item carrying no day at all — a hand-edited file, a peer writing a field
+ * this build did not — is due: a row that has never been ticked is a row to do.
  */
 export function isDue(node: Node, now: number): boolean {
   return node.day === null || node.day <= dayKey(now);

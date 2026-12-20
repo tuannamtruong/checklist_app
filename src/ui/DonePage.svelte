@@ -23,7 +23,7 @@
 
   /** Root first, as T-9 renders it; the root itself has no title to show. */
   function pathLabel(row: ArchivedRow): string {
-    return pathLabelOf(session.tree, row.id, row.path, Date.now());
+    return pathLabelOf(session.tree, row.id, row.path);
   }
 
   /**

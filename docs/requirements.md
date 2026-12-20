@@ -46,7 +46,7 @@ and never replays per read — [sync-flow.md §4.6 The decision](sync-flow.md#46
 | Field | Type | Settles |
 | --- | --- | --- |
 | `id` | string | Minted by the creating device, never reused |
-| `parent` | node id, `root`, `agenda`, `timely` or `calendar` | Always read through the cycle-repair resolver, never directly — T-6. `agenda`, `timely` and `calendar` are the second, third and fourth roots, and the only thing that separates G-1's two lists, R-1's third and W-1's fourth from the tree |
+| `parent` | node id, `root`, `timely` or `calendar` | Always read through the cycle-repair resolver, never directly — T-6. `timely` and `calendar` are the second and third roots, and the only thing that separates R-1's list and W-1's from the tree. G-1's `agenda` is read as `root` |
 | `parentSetAt` | timestamp | When the move was written. The repair reads it; nothing reads the local clock |
 | `parentSetBy` | device id | The device that wrote the move, and the repair's tiebreak when two `parentSetAt` collide — [sync-flow.md §6.2 The repair](sync-flow.md#62-the-repair) |
 | `kind` | one of `folder`, `note`, `task` | K-1. Mutable after the fact — K-5. A `list` in an older file decodes as `folder` |
@@ -59,7 +59,7 @@ and never replays per read — [sync-flow.md §4.6 The decision](sync-flow.md#46
 | `order` | base-62 string | Fractional index among siblings — T-2 |
 | `orderBy` | device id | The device that minted `order`, and the sort tiebreak |
 | `deleted` | boolean | T-7. Absence and deletion must stay distinguishable |
-| `day` | `YYYY-MM-DD` or null | G-2. The day an agenda item is filed for, the day a timely item is next due, and a calendar activity's date — or, for a repeating one, its weekday (W-7). Null on every row in the tree. It is what makes G-3's rollover and R-4's countdown reads rather than writes |
+| `day` | `YYYY-MM-DD` or null | G-2. The day a timely item is next due, and a calendar activity's date — or, for a repeating one, its weekday (W-7). Null on every row in the tree. It is what makes R-4's countdown and W-8's carry reads rather than writes |
 | `every` | `<n>d`, `<n>m`, `w<weekdays>[x<n>]` or null | R-2. How often a timely item repeats, and null everywhere else. `src/core/timely.ts` spells the period shape and `src/core/calendar.ts` the `w` shape. A calendar activity reads any value as weekly and null as one-time — W-7; `w135x10` is Mon, Wed, Fri, ten times — W-11, W-12 |
 | `minutes` | integer 1–1440 or null | W-5. A calendar activity's duration, and null everywhere else |
 | `ticked` | `YYYY-MM-DD` or null | W-6. The date of the calendar occurrence last ticked. An activity is ticked on date D when `ticked` is D, so last week's tick stops matching with no write — W-9 |
@@ -645,73 +645,43 @@ and B-4 already share.
 
 ### 4.4 Today and Tomorrow
 
-Two lists that are not part of the tree. What is in them was put there by hand and belongs to nobody: an item in Today
-is not a row of some folder that also happens to be due, and no row in `All` can be dragged into either list. They are a
-second root beside `root`, holding rows of the ordinary kind — `src/core/agenda.ts` is what reads them back out.
+**Withdrawn.** Two lists that were not part of the tree, built in M9 and taken out again on 2026-12-20 at the owner's
+request. Calendar files a one-time activity on a date, which is the job these two did. The rows stay so the IDs are
+never reused — [past_decision.md §26 Retiring Today and Tomorrow](past_decision.md#26-retiring-today-and-tomorrow).
 
 | ID | Requirement | State | Where / test |
 | --- | --- | --- | --- |
-| G-1 | `Today` and `Tomorrow` hold items of their own, outside the tree: nothing in them is a child of any row in `All`, and no row can be moved from one side to the other | ✅ | `AGENDA` in `src/core/types.ts` is a second parent that is not a node, exactly as `root` is; `resolveTree` in `src/core/tree.ts` treats both as roots, and `canMoveTo` refuses a move whose root would change. `tree.test.ts`, `edit.test.ts` |
-| G-2 | An agenda item carries the day it is filed for. Nothing in the tree carries one | ✅ | `day` on the node, written by one `set` op and merged last-writer-wins like a tag or a flag — [§2.1 The node](#21-the-node). `src/core/op-log.ts` reads and writes it, `src/core/compact.ts` drops a superseded one, `src/core/conflicts.ts` offers the value that lost. `op-log.test.ts`, `compact.test.ts`, `conflicts.test.ts` |
-| G-3 | An item in Tomorrow is in Today the next day, and it costs no write | ✅ | Today is every agenda item whose day has come and Tomorrow every one whose day has not — `agendaRows` in `src/core/agenda.ts`, over a `now` the caller passes in. `agenda.test.ts` |
-| G-4 | An item whose day has passed and which is not ticked stays in Today | ✅ | The cut is `day <= today` rather than `day === today`, so a day nobody got to does not empty itself — `src/core/agenda.ts`. A ticked item leaves by T-11 and lands in the Done view like any other row. `agenda.test.ts` |
-| G-5 | Items are added by the same line every list has, and land on the day of the page they were typed on | ✅ | `src/ui/AgendaPage.svelte` hands K-8's `src/ui/QuickAdd.svelte` the page's day, and `createLastChild` carries it into the `create`'s companion `set`. `edit.test.ts`, `scripts/ui-smoke.mjs` |
-| G-6 | An item is moved between the two lists from the row menu | ✅ | `setDay` in `src/core/edit.ts`, offered by `src/ui/actions.ts` as `move-to-tomorrow` and `move-to-today` — one `set day`, and the item is in the other list because that is what the other list means. `actions.test.ts`, `scripts/ui-smoke.mjs` |
-| G-7 | Both lists sit under `All` and **above the rule** that separates it from the tree's own rows, and both have a route of their own | ✅ | `#/today` and `#/tomorrow` — [§5 Navigation and routing](#5-navigation-and-routing) — rendered by `src/ui/AgendaPage.svelte` and linked from `src/ui/Shell.svelte`, in the corner's own block (X-29). `router.svelte.test.ts`, `scripts/ui-smoke.mjs` |
-
-**The rollover is a read, not a write, and that is the whole design.** "Tomorrow's items move into Today after a day"
-could have been two folders and a job that writes `move` ops at midnight. Every device would have had to run it, a
-device that was shut for three days would run it late, two devices awake at midnight would both write it, and the
-sibling order those moves minted would raise C-3 rows for a move nobody made. Instead the item records the day it is
-filed for and the two lists are questions asked of that day: Today is `day <= today`, Tomorrow is `day > today`. Nothing
-is written, nothing can race, and every device turns the day at its own midnight without agreeing with anyone.
-
-**They sit with `All`, above the rule rather than under it.** The rule in the sidebar separates the three places that
-are not in the tree from the tree itself, and these two are not in it — so the block reads corner, then the two days,
-then the line, then the lists. It also means they are pinned where the corner is: X-29 scrolls the lists and leaves this
-block alone, which is right for two entries that are always the same two. They carry the corner's weight and its colour,
-and no icon: the two shortest labels in the column do not need a glyph to be told apart, and one beside them would have
-been the only picture in a list of words.
-
-**The items are ordinary rows, which is why so little of this is new.** They are created, titled, ticked, tagged,
-flagged, dragged, deleted and restored by the same ops and the same code as everything else; they are in the Done view
-when they are ticked (T-12), in search results (F-4), and in the conflict rows when two devices raced (C-1). The two
-things that are theirs alone are the parent they hang under and the `day` they carry.
-
-**They order like every other list — T-2, and no second rule.** An overdue item is not floated to the top of Today: the
-list a person put in an order stays in that order, and a day-first sort would fight the drag that put it there (T-14).
-What tells an overdue item apart is that it is *there at all*, on a day it was not filed for.
-
-**A tree row cannot become an agenda item and an agenda item cannot become a tree row.** Both would be one `move` op and
-neither is offered: the two lists are separate because that is what was asked for, and `canMoveTo` enforces it rather
-than trusting that no view puts the two on screen together. Scheduling a row that already exists in the tree is a
-different feature, and [past_decision.md §18 Today and Tomorrow](past_decision.md#18-today-and-tomorrow) says what it
-would cost.
+| G-1 | ~~`Today` and `Tomorrow` hold items of their own, outside the tree~~ | ✗ **Withdrawn** | `AGENDA` is gone from `src/core/types.ts`. A file written before keeps saying `agenda`, and `readParent` in `src/core/op-log.ts` reads it as `root`, so those items are rows in `All` and nothing is rewritten — the rename `list` already gets. `op-log.test.ts` |
+| G-2 | A row in Timely or Calendar carries a day. Nothing in the tree carries one | ✅ | The field outlived the lists it was added for: R-4 and W-7 read it. `day` on the node, written by one `set` op and merged last-writer-wins like a tag or a flag — [§2.1 The node](#21-the-node). `src/core/op-log.ts` reads and writes it, `src/core/compact.ts` drops a superseded one, `src/core/conflicts.ts` offers the value that lost. `op-log.test.ts`, `compact.test.ts`, `conflicts.test.ts` |
+| G-3 | ~~An item in Tomorrow is in Today the next day, and it costs no write~~ | ✗ **Withdrawn** | With G-1. The read it introduced — a `day` compared with today, nothing written at midnight — is R-4's and W-8's |
+| G-4 | ~~An item whose day has passed and which is not ticked stays in Today~~ | ✗ **Withdrawn** | With G-1 |
+| G-5 | ~~Items are added by the same line every list has, and land on the day of the page they were typed on~~ | ✗ **Withdrawn** | With G-1. The same line files a calendar activity on its column's date — W-7 |
+| G-6 | ~~An item is moved between the two lists from the row menu~~ | ✗ **Withdrawn** | With G-1. `setDay` in `src/core/edit.ts` stays: R-3's tick and C-1's restore write it |
+| G-7 | ~~Both lists sit under `All` and above the rule, and both have a route of their own~~ | ✗ **Withdrawn** | `#/today` and `#/tomorrow` are unknown routes now, and X-11's recovery page answers an old bookmark. `router.svelte.test.ts`, `scripts/ui-smoke.mjs` |
 
 ### 4.5 Timely
 
-A third list outside the tree, for the things that come back rather than get finished: water the plants, change the
-filter, pay the rent. The rows are the rows every other list holds — a third parent that is not a node, holding tasks —
-and what separates them is what a tick means. Ticking a task in `All` finishes it, and T-11 takes it out of the list.
-Ticking a timely item finishes it *for now*: the item stays exactly where it is, greyed out, and comes back on its own.
+A list outside the tree, for the things that come back rather than get finished: water the plants, change the filter,
+pay the rent. The rows are the rows every other list holds — a parent that is not a node, holding tasks — and what
+separates them is what a tick means. Ticking a task in `All` finishes it, and T-11 takes it out of the list. Ticking a
+timely item finishes it *for now*: the item stays exactly where it is, greyed out, and comes back on its own.
 
 | ID | Requirement | State | Where / test |
 | --- | --- | --- | --- |
-| R-1 | `Timely` holds check items and nothing else: every row in it is a task, it is one level deep, and no row can be moved into it from `All`, Today or Tomorrow | ✅ | `TIMELY` in `src/core/types.ts` is a third parent that is not a node, beside `root` and `agenda`; `canMoveTo` in `src/core/edit.ts` refuses a move whose root would change and a move *into* a timely row. `src/ui/TimelyPage.svelte` adds tasks and offers no kind change. `tree.test.ts`, `edit.test.ts` |
+| R-1 | `Timely` holds check items and nothing else: every row in it is a task, it is one level deep, and no row can be moved into it from `All` or Calendar | ✅ | `TIMELY` in `src/core/types.ts` is a second parent that is not a node, beside `root`; `canMoveTo` in `src/core/edit.ts` refuses a move whose root would change and a move *into* a timely row. `src/ui/TimelyPage.svelte` adds tasks and offers no kind change. `tree.test.ts`, `edit.test.ts` |
 | R-2 | A timely item carries how often it repeats — every N days or every N months | ✅ | `every` on the node, as `<n>d` or `<n>m`, written by one `set` op and merged last-writer-wins like a tag or a flag — [§2.1 The node](#21-the-node). `src/core/timely.ts` is the only module that spells the shape, and it normalises at the decoder as well as at the input. `timely.test.ts`, `op-log.test.ts` |
 | R-3 | Ticking a timely item does not finish it: it files the item for its next due day and leaves it in the list, greyed out until that day comes. It is never in the Done view | ✅ | `tickTimely` in `src/core/edit.ts` writes one `set day` and never `done`. `src/ui/Row.svelte` draws the box ticked and the row muted while the item is waiting. `edit.test.ts`, `done.test.ts`, `scripts/ui-smoke.mjs` |
 | R-4 | An item repeating daily is due again the next day, and it costs no write at midnight | ✅ | Due is `day <= today` and waiting is `day > today` — `isDue` in `src/core/timely.ts`, over a `now` the caller passes in. `timely.test.ts`, `scripts/ui-smoke.mjs` |
 | R-5 | An item repeating every N days counts them from the **tick**, not from the day it was due: one ticked three days late is next due N days after that tick | ✅ | `nextDue` in `src/core/timely.ts` is a function of `now` and the period alone — the day the item was carrying is not an input. `timely.test.ts` |
 | R-6 | A waiting item is brought back by un-ticking it | ✅ | The same control and the same op: `tickTimely` on a waiting item writes today's day, which is due by R-4's comparison. `edit.test.ts`, `scripts/ui-smoke.mjs` |
 | R-7 | The period is set on the row itself, and the row says when the item is next due | ✅ | `src/ui/RepeatChip.svelte` shows the period and opens `src/ui/RepeatEditor.svelte` under the row — the shape `src/ui/TagEditor.svelte` already has. The row menu opens the same editor — [§3.1 Keyboard (desktop)](#31-keyboard-desktop). `actions.test.ts`, `scripts/ui-smoke.mjs` |
-| R-8 | Timely sits with `All`, Today and Tomorrow above the rule, and has a route of its own | ✅ | `#/timely` — [§5 Navigation and routing](#5-navigation-and-routing) — rendered by `src/ui/TimelyPage.svelte` and linked from `src/ui/Shell.svelte`, in the corner's block for G-7's reason: it is not in the tree either. `router.svelte.test.ts`, `scripts/ui-smoke.mjs` |
+| R-8 | Timely sits with `All` above the rule, and has a route of its own | ✅ | `#/timely` — [§5 Navigation and routing](#5-navigation-and-routing) — rendered by `src/ui/TimelyPage.svelte` and linked from `src/ui/Shell.svelte`, in the corner's block because it is not in the tree. `router.svelte.test.ts`, `scripts/ui-smoke.mjs` |
 
-**The countdown is a read, and it is G-3's read.** "Every five days" could have been a timer, a due-date job, or a
-`lastTicked` field with arithmetic over it at render time. It is none of those: the item records the day it is **next
-due**, which is the `day` field G-2 already added, and the two states are one comparison — due is `day <= today`,
-waiting is `day > today`. Nothing happens at midnight, nothing can race, and a device that was shut for a week finds the
-item due when it opens rather than five ticks behind. [past_decision.md §19 Timely](past_decision.md#19-timely) says
-what the alternatives cost.
+**The countdown is a read.** "Every five days" could have been a timer, a due-date job, or a `lastTicked` field with
+arithmetic over it at render time. It is none of those: the item records the day it is **next due**, which is G-2's
+`day` field, and the two states are one comparison — due is `day <= today`, waiting is `day > today`. Nothing happens at
+midnight, nothing can race, and a device that was shut for a week finds the item due when it opens rather than five
+ticks behind. [past_decision.md §19 Timely](past_decision.md#19-timely) says what the alternatives cost.
 
 **The tick is the only write, and it writes a day rather than a tick.** `tickTimely` reads the clock once, adds the
 period to it, and writes one `set day`. That is why R-5 is true by construction: the day the item *was* carrying is not
@@ -734,8 +704,8 @@ three days", "every month" — and a week is `7d` typed once. A unit per row of 
 learn where two is a number and a toggle. Months are added by the calendar rather than by 30 days, so "every month" on
 the 15th stays the 15th, and a day of the month the target month does not have is clamped to its last.
 
-**A timely item is otherwise an ordinary row**, in the way an agenda item is — and `every` is an ordinary
-last-writer-wins field, in the way `day` is. `edit.ts`'s `setEvery` is the one writer.
+**A timely item is otherwise an ordinary row** — and `every` is an ordinary last-writer-wins field, in the way `day` is.
+`edit.ts`'s `setEvery` is the one writer.
 
 ### 4.6 Pictures in a body
 
@@ -760,7 +730,7 @@ that is not a log, so a picture is read when it is drawn and not before.
 
 ### 4.7 Calendar
 
-A fourth list outside the tree: a checklist divided by weekday. An activity has a duration and no start time, and a day
+A second list outside the tree: a checklist divided by weekday. An activity has a duration and no start time, and a day
 is a stack of them. The nav entry opens today; one control widens it to seven days, today first and the day six days on
 last. A ticked activity fades and stays where it is. An activity either repeats every week, on one weekday or several
 and forever or so many times, or happens once; one button on the row opens all of it, and everything else about the
@@ -769,7 +739,7 @@ activity — its note, its flag, its tags, deleting it — is behind the same bu
 
 | ID | Requirement | State | Where / test |
 | --- | --- | --- | --- |
-| W-1 | `Calendar` holds activities and nothing else: every row is a task, one level deep, and nothing moves in or out of it | ✅ | `CALENDAR` in `src/core/types.ts` is a fourth parent that is not a node; `canMoveTo` in `src/core/edit.ts` refuses a move into a calendar row as it refuses one into a timely row, and the root-change rule already refuses the rest. `src/ui/actions.ts` offers no kind change and no row inside. `edit.test.ts`, `actions.test.ts` |
+| W-1 | `Calendar` holds activities and nothing else: every row is a task, one level deep, and nothing moves in or out of it | ✅ | `CALENDAR` in `src/core/types.ts` is a third parent that is not a node; `canMoveTo` in `src/core/edit.ts` refuses a move into a calendar row as it refuses one into a timely row, and the root-change rule already refuses the rest. `src/ui/actions.ts` offers no kind change and no row inside. `edit.test.ts`, `actions.test.ts` |
 | W-2 | The nav entry sits under Timely, above the rule. `#/calendar` shows today only; `#/calendar/week` shows seven days | ✅ | `src/ui/Shell.svelte`'s corner block, `src/app/router.svelte.ts`, `src/ui/CalendarPage.svelte`. `router.svelte.test.ts`, `scripts/ui-smoke.mjs` |
 | W-3 | The week starts at today and runs six days on — today first, as the left column at `lg` and the top row below it | ✅ | `weekDays` in `src/core/calendar.ts`; `grid-cols-1 lg:grid-cols-7` in `src/ui/CalendarPage.svelte`. `calendar.test.ts`, `scripts/ui-smoke.mjs` at two widths |
 | W-4 | A day is its activities stacked in sibling order. Nothing carries a start time | ✅ | `calendarIds` in `src/core/calendar.ts` is the `only` set `src/ui/CalendarDay.svelte` hands `TreeView`, so the order is T-2's. `calendar.test.ts` |
@@ -784,6 +754,7 @@ activity — its note, its flag, its tags, deleting it — is behind the same bu
 | W-13 | One button on the row, `⚙` and nothing beside the glyph, opens every setting of an activity — its title and flag, duration, once or weekly, the day or the weekdays, the count, its note and tags, and Delete — in a modal dialog | ✅ | The `⚙` button in `src/ui/CalendarChips.svelte`; `calendarSettings` in `src/ui/CalendarEditor.svelte` is the open id, and `src/ui/CalendarPage.svelte` draws the `<dialog>` so a row moving column does not close it. The form is `PageTitle` (A-2's flag), the calendar fields, and `NoteBody` with `TagEditor` beside its controls — X-40's pair, as the note pane draws it. [past_decision.md §25.13 One settings button](past_decision.md#2513-one-settings-button). `scripts/ui-smoke.mjs` |
 | W-14 | A calendar row is its checkbox, its title and `⚙`: no `⋮` menu, no X-39 note link, no tag chips, no flag. A day with nothing on it draws nothing under its header | ✅ | `inCalendar` in `src/ui/Row.svelte` leaves them out. Every edit the menu offered is in W-13's settings — Delete included, which is what a phone has instead of the `Delete` key — or is the day's add line (K-8), which is "New row below" on a phone. `scripts/ui-smoke.mjs` |
 | W-15 | In the today view at `lg` the settings are a column on the right of the day rather than a dialog; `⚙` on the open row closes it, on another row switches it. The week view, and the today view below `lg`, keep W-13's dialog | ✅ | `pane` on `src/ui/CalendarEditor.svelte`, chosen in `src/ui/CalendarPage.svelte` from `MediaQuery` (`svelte/reactivity`) — a `<dialog>` and an `<aside>` are two elements, so the breakpoint cannot be CSS's alone. The column is `notePaneWidth` wide (X-24) and its row is marked as X-41 marks an open note's. Leaving the page closes it. `scripts/ui-smoke.mjs` |
+| W-16 | `⚙` is the row's full height: about a third more to hit than the glyph's own line, and no wider, so a column's title keeps its width | ✅ | `h-8` on the button in `src/ui/CalendarChips.svelte` — 18×24 px became 18×32, the row's height inside its border, so the row does not grow. On a touch screen it stays the 36×36 every `.row-control` gets under `pointer: coarse` in `src/app.css`. `scripts/ui-smoke.mjs` |
 
 **An occurrence is a read.** A weekly activity occurs once in any seven days from today on each of its weekdays — from
 its `day` and up to its last occurrence when it is a `w` series with a count; a one-time activity occurs on its `day`,
@@ -800,7 +771,7 @@ past its day.
 **Moving a day unticks.** `setCalendarDay` writes the new `day` and clears `ticked` in one op: a ticked one-time
 activity occurs on its `ticked` date, so moving it without clearing would leave it where it was.
 
-**Enter on an agenda, Timely or Calendar row carries the row's `day` and `every`** to the row it makes, through
+**Enter on a Timely or Calendar row carries the row's `day` and `every`** to the row it makes, through
 `createSiblingBelow`. Without it, Enter on a Friday activity filed one on no day, which reads as today.
 
 **An activity is otherwise an ordinary row** — same ops, same merge, same search, same conflict rows. `minutes` and
@@ -816,8 +787,6 @@ helper and to the Android WebView unchanged. `src/app/router.svelte.ts` holds th
 | --- | --- | --- |
 | `#/` | The root: every top-level row | `src/ui/NodePage.svelte` with no node |
 | `#/n/<node-id>` | One node's page — its path, its title, its body if it is a note, and its children. A **note** is drawn beside the nearest list above it rather than instead of it — X-21, X-22 | `src/ui/NodePage.svelte`, and `src/ui/NotePane.svelte` for a note |
-| `#/today` | Today: every agenda item whose day has come, including the ones it did not come *on* — G-3, G-4 | `src/ui/AgendaPage.svelte` |
-| `#/tomorrow` | Tomorrow: every agenda item whose day has not come yet — G-3 | `src/ui/AgendaPage.svelte`, the same page on the other day |
 | `#/timely` | Timely: every repeating check item, the due ones live and the waiting ones greyed — R-3, R-4 | `src/ui/TimelyPage.svelte` |
 | `#/calendar` | Calendar: today's activities — W-2 | `src/ui/CalendarPage.svelte` |
 | `#/calendar/week` | Calendar: seven days, today first — W-3 | `src/ui/CalendarPage.svelte`, the same page with seven days |
@@ -1085,7 +1054,7 @@ to empty, and a dismissal is only for a row the user is content to leave as it l
 | X-29 | The sidebar scrolls in its own column: a page long enough to scroll moves the list and leaves the sidebar whole, and the sidebar scrolls itself when its own entries outgrow the window | ✅ | `src/ui/Shell.svelte` — one `h-dvh` row holding two scrollers rather than one document that scrolls entire. `scripts/ui-smoke.mjs` |
 | X-30 | Putting the caret in the title of a row that has a body — a note or a task — raises that body in the pane, and the list beside it does not move: a caret is not a navigation, so the route, the history and the left column are exactly where the reader left them. A caret in a folder's title leaves the pane as it is; the ✕ and a navigation are what end it | ✅ | `src/ui/panes.ts` derives both panes from the route and `RowFocus.noteId`, which only a title `hasBody` answers for ever writes, and `src/ui/App.svelte` composes them as it already did. Above `lg` only — [§10.3 A note beside the list](#103-a-note-beside-the-list). `panes.test.ts`, `focus.svelte.test.ts`, `scripts/ui-smoke.mjs` |
 | X-31 | The note pane is an editor and nothing else: the add line and its two kind buttons are its top row, the body takes whatever height is left under the title and scrolls inside itself when the note outgrows it, and neither a path above the note nor the note's own children are drawn in it | ✅ | `src/ui/NotePane.svelte` — `src/ui/QuickAdd.svelte` in the header row `src/ui/Breadcrumbs.svelte` used to hold, and `src/ui/NoteBody.svelte` given `fill`, which is the height the pane has instead of the `min-h` floor a page's body needs — [§10.3 A note beside the list](#103-a-note-beside-the-list). The scrollbar drawn is the rendered half's, so the transparent field is clipped off its gutter and the thumb can be dragged to the end without focusing the field. `scripts/ui-smoke.mjs` |
-| X-32 | The `All` link in the sidebar's corner is a full-width target, exactly like the entries under it | ✅ | `src/ui/Shell.svelte` — the corner and G-7's two day lists and R-8's third are one column of full-width links with one padding, rather than a corner sized to its four letters with a row of links under it. The `✕` that closes the drawer sits beside it and is drawn below `md` only, which is the one width where the corner is not the whole row |
+| X-32 | The `All` link in the sidebar's corner is a full-width target, exactly like the entries under it | ✅ | `src/ui/Shell.svelte` — the corner, R-8's Timely and W-2's Calendar are one column of full-width links with one padding, rather than a corner sized to its four letters with a row of links under it. The `✕` that closes the drawer sits beside it and is drawn below `md` only, which is the one width where the corner is not the whole row |
 | X-33 | The keyboard reference lives on the settings screen, and nowhere else | ✅ | `KEY_HELP` in `src/ui/keyboard.ts`, rendered by `src/ui/SettingsPage.svelte` beside the bindings it describes; `keyboard.test.ts` fails if the two drift — [§3.1 Keyboard (desktop)](#31-keyboard-desktop) |
 | X-34 | The row `⋮` menu carries a row's edits and nothing else: no keys printed beside them, no caret hints under them, and none of the four reorderings a drag already does | ✅ | `menu` on each `RowAction` in `src/ui/actions.ts`, filtered by `menuActions` and rendered by `src/ui/RowMenu.svelte`. Indent, outdent and the two nudges stay defined there because `src/ui/keyboard.ts` resolves a key through the same list — they left the menu, not the app. `actions.test.ts`, `scripts/ui-smoke.mjs` |
 | X-35 | Two of the theme's fourteen tokens are also a free choice on this device: the **theme colour**, which is the accent, and the **text colour**, which is the ink. Either is found in the system's colour picker or typed as a hex code, either is cleared back to whatever the chosen theme says, and both sit on top of any of the six themes rather than replacing one | ✅ | `src/core/colour.ts` is the parser and `src/app/theme-colour.svelte.ts` puts a pick on the document root as `--accent-pick`/`--ink-pick`; `src/app.css` holds what a pick *means* — [§10.1 Themes](#101-themes). `colour.test.ts`, `scripts/ui-smoke.mjs` |
@@ -1095,6 +1064,7 @@ to empty, and a dismissal is only for a row the user is content to leave as it l
 | X-39 | A task's body is reached from its own row by one link, drawn on every task: the checkbox holds the slot a folder's and a note's link sits in, so this one sits in the strip right of the title, beside A-1's tags and A-2's flag. It is one shade darker when there is text behind it | ✅ | `src/ui/BodyChip.svelte`, an `<a href="#/n/<id>">` and never a button — it navigates, so Back, a middle click and X-8's deep link all work without the component knowing they exist. On every task rather than only where there is text — [§10.3 A note beside the list](#103-a-note-beside-the-list) — except a calendar row, whose note is in its settings (W-14). `scripts/ui-smoke.mjs` |
 | X-40 | In the note pane the tag line shares the row of the body's format controls, to their right, rather than taking a line of its own between the title and the field | ✅ | `src/ui/NoteBody.svelte` takes the line as a snippet and draws it beside the controls; `src/ui/NotePane.svelte` is its one caller, so a page's own layout is untouched — [§10.3 A note beside the list](#103-a-note-beside-the-list) |
 | X-41 | The row the caret is in is drawn highlighted, and so is the row whose body the pane draws, in the accent's soft tint, for as long as the pane draws it | ✅ | `src/ui/Row.svelte` — the caret's row is `focus-within`, which the browser answers with no state of ours; the open row is `open`, handed down from `panes.noteId` in `src/ui/App.svelte` through `NodePage` and `TreeView`. The open tint wins over the caret's, since a caret in a body's title is what X-30 opens it from. `scripts/ui-smoke.mjs` |
+| X-42 | The settings screen names the build this device runs, as the short git SHA it was built from | ✅ | `vite.config.ts` reads `git rev-parse --short HEAD` once per build into `__APP_VERSION__`, and `src/ui/SettingsPage.svelte` prints it under `This device`, beside the device id — two devices on different builds is a fact about each device. A build made where git cannot answer says `unknown`. `scripts/ui-smoke.mjs` |
 
 **A phone's top bar holds the add group rather than the application's name — X-27.** The bar existed to carry a `☰` and
 said `Checklist` beside it, which is a thing to read once on an application with one tree in it: every screen it
@@ -1121,7 +1091,7 @@ the name off the phone's bar for the reason this takes it off the corner.
 The word is now `All` rather than `All lists`, and it changed in six places at once rather than in the corner alone: the
 page's own heading, the breadcrumb that starts every path, the two views that print a row's path (Done and Search) and
 the log line that names a parent. A root with two names would be two places, and the corner is the one entry with
-something under it — `Today` and `Tomorrow` sit below it now, and a corner that is longer than what it holds reads as a
+something under it — Timely and Calendar sit below it now, and a corner that is longer than what it holds reads as a
 heading rather than as a link.
 
 Packaging decides which of these are reachable, and it answers them per target rather than once — see
@@ -1570,9 +1540,9 @@ Drag came off the list in the same way at M5 and is now T-14: the tree already m
 turned out to be a second caller of it rather than a mechanism. What stayed off is a *move-to picker* — a dialog naming
 every possible destination is a second navigation to build and to test, and the gesture people reach for is the drag.
 
-Calendar (W-1 to W-15) is not Google Calendar sync and does not move it off this list. It is a fourth list of rows in
-the op log, with durations and no start times, and it talks to no calendar service: a provider's API is the one thing
-the sync design refuses — [§7.3 Fixed constraints](#73-fixed-constraints).
+Calendar (W-1 to W-15) is not Google Calendar sync and does not move it off this list. It is a list of rows in the op
+log, with durations and no start times, and it talks to no calendar service: a provider's API is the one thing the sync
+design refuses — [§7.3 Fixed constraints](#73-fixed-constraints).
 
 ## 17. Milestones
 
@@ -1590,7 +1560,7 @@ the sync design refuses — [§7.3 Fixed constraints](#73-fixed-constraints).
 | M7 | Formatting in a note body | **Closed.** B-1 to B-6 — [§4.3 Marks in a note body](#43-marks-in-a-note-body) — bold and two heading levels, as Markdown marks inside the body string. The one milestone so far that adds a feature and changes nothing about the payload: `body` was a string before it and is a string after, so the merge, the conflict rows and compaction never learned that a body can be formatted |
 | M8 | A note beside the list | **Closed.** X-21 to X-24 — [§10.3 A note beside the list](#103-a-note-beside-the-list) — a note opens beside the nearest list above it at `lg` and as a 60%-tall sheet over it below, a page's column is left-aligned so nothing moves when it does, and the divider between the two columns is dragged. Like M7 it adds a feature and changes nothing about the payload: no route, no op, no field. The one thing it stores is X-24's width, and that is device-local like every other width here. It is one composition change in `src/ui/App.svelte`, one new view, and one grip that the sidebar now shares |
 
-| M9 | Today and Tomorrow | **Closed.** G-1 to G-7 — [§4.4 Today and Tomorrow](#44-today-and-tomorrow) — two lists that are not the tree, and the first milestone since M6 to touch the payload: one parent that is not a node and one field, `day`. What it did *not* add is a write nobody made — the rollover is a date comparison at read time, so nothing happens at midnight on any device. It also carried T-17's second level in the sidebar and X-28's shorter corner, both of which are what made room for two more nav entries |
+| M9 | Today and Tomorrow | **Closed, then withdrawn** — [past_decision.md §26 Retiring Today and Tomorrow](past_decision.md#26-retiring-today-and-tomorrow). G-1 to G-7 — [§4.4 Today and Tomorrow](#44-today-and-tomorrow) — two lists that are not the tree, and the first milestone since M6 to touch the payload: one parent that is not a node and one field, `day`. What it did *not* add is a write nobody made — the rollover is a date comparison at read time, so nothing happens at midnight on any device. It also carried T-17's second level in the sidebar and X-28's shorter corner, both of which are what made room for two more nav entries |
 | M10 | Timely | **Closed.** R-1 to R-8 — [§4.5 Timely](#45-timely) — a third list outside the tree, for the check items that come back rather than get finished. It is M9's shape a second time and costs almost as little: one more parent that is not a node, one more field (`every`), and a tick that writes the `day` M9 already added instead of writing `done`. Nothing happens at midnight here either — an item is due because a date comparison says so. It also carried X-32, the corner's link taking the width its neighbours already had |
 | M11 | Fewer modes | **Closed.** Finding rows by tag left the tree for a page of its own, `#/tags` (A-4, A-7), which withdrew A-6 and made A-5 a route rather than a stored set; the keyboard reference left the row menu for the settings screen (X-33), and the menu kept the edits alone (X-34). Nothing here changed the payload |
 | M12 | Calendar | **Closed.** W-1 to W-15 — [§4.7 Calendar](#47-calendar) — a fourth list outside the tree: activities with a duration, divided by weekday, today or seven days from today. M10's shape again — one more parent that is not a node — and two last-writer-wins fields, `minutes` and `ticked`. A tick writes the date it ticked, so a weekly activity is unticked next week because the date stops matching, and a one-time activity left undone is in today because a comparison says so: nothing is written at midnight |

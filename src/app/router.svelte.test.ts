@@ -4,30 +4,24 @@ import {
   CALENDAR_WEEK_HREF,
   hrefOf,
   routeOf,
-  TAGS_HREF, TIMELY_HREF, TODAY_HREF, TOMORROW_HREF,
+  TAGS_HREF, TIMELY_HREF,
 } from './router.svelte';
 
-describe('the two day routes — G-7', () => {
-  it('are routes of their own rather than one carrying which list', () => {
-    expect(routeOf('#/today')).toEqual({ name: 'today' });
-    expect(routeOf('#/tomorrow')).toEqual({ name: 'tomorrow' });
-    expect(TODAY_HREF).toBe('#/today');
-    expect(TOMORROW_HREF).toBe('#/tomorrow');
-  });
-
+describe('the routes', () => {
   it('round-trip, so a nav entry and a deep link are the same thing — X-8', () => {
-    for (const hash of ['#/today', '#/tomorrow', '#/timely', '#/tags', '#/done', '#/', '#/n/n_1']) {
+    for (const hash of ['#/timely', '#/calendar', '#/tags', '#/done', '#/', '#/n/n_1']) {
       expect(hrefOf(routeOf(hash))).toBe(hash);
     }
   });
 
-  it('leave anything else to the recovery page — X-11', () => {
-    expect(routeOf('#/yesterday')).toEqual({ name: 'unknown', hash: '/yesterday' });
+  it('leave anything else to the recovery page, a bookmark of G-7 included — X-11', () => {
+    expect(routeOf('#/today')).toEqual({ name: 'unknown', hash: '/today' });
+    expect(routeOf('#/tomorrow')).toEqual({ name: 'unknown', hash: '/tomorrow' });
   });
 });
 
 describe('the Timely route — R-8', () => {
-  it('is a third route beside the two days', () => {
+  it('is a route of its own', () => {
     expect(routeOf('#/timely')).toEqual({ name: 'timely' });
     expect(TIMELY_HREF).toBe('#/timely');
     expect(hrefOf({ name: 'timely' })).toBe('#/timely');

@@ -40,7 +40,7 @@
     session: Session;
     focus: RowFocus;
     parent: ParentId;
-    /** G-5. The day this page files under, and null on every list in the tree. */
+    /** W-7. The day this page files under, and null on every list in the tree. */
     day?: string | null;
     /**
      * R-2. The period this page files under, and null everywhere but Timely: a

@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwind from '@tailwindcss/vite';
 import type { Plugin } from 'vite';
@@ -54,7 +55,19 @@ function devUnregisterServiceWorker(): Plugin {
   };
 }
 
+// X-42. The build this bundle is, as the settings screen names it. Read once
+// here rather than at runtime: the phone and the Windows bundle have no git,
+// and both take this `dist/` as it is.
+function appVersion(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim();
+  } catch {
+    return 'unknown';
+  }
+}
+
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   // Relative, so the same bundle works from a static host, from the loopback
   // helper and from the Android WebView's asset loader, which serve it at
   // different roots — architecture.md §7 Packaging.

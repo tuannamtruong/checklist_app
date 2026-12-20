@@ -10,7 +10,7 @@
 // No clock here. `now` is a parameter, exactly as it is everywhere else in this
 // layer.
 
-import { dayKey } from './agenda';
+import { dayKey } from './day';
 import { childrenOf, type ResolvedTree } from './tree';
 import { CALENDAR, type Node, type NodeId } from './types';
 
@@ -142,7 +142,7 @@ export function lastOccurrence(start: string, repeat: Repeat): string | null {
  * Once and ticked: the date it was ticked on, so it fades there and leaves the
  * view the day after (W-8). Once and unticked: its `day`, or today if that has
  * passed — carried, not rewritten (W-8). A row carrying no day at all is read
- * as today's, for the reason `agendaRows` reads one so.
+ * as today's, for the reason `isDue` reads one as due.
  */
 export function occurrencesOf(node: Node, now: number): string[] {
   const week = weekDays(now);

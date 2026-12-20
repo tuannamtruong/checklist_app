@@ -1,4 +1,4 @@
-// The two host objects the DOM library does not describe.
+// The host objects the DOM library does not describe, and one build constant.
 //
 // Both are real capabilities of a real target — the File System Access
 // permission model on Chromium, and the Java bridge the Android shell injects —
@@ -42,6 +42,8 @@ declare global {
   var AndroidFolderChannel: AndroidChannel | undefined;
   /** Where the fallback answer of the folder bridge arrives. */
   var __androidFolderDone: ((json: unknown) => void) | undefined;
+  /** X-42. The short git SHA of this build, replaced by `define` in `vite.config.ts`. */
+  const __APP_VERSION__: string;
 }
 
 export {};

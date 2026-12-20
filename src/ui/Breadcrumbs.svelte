@@ -11,9 +11,9 @@
   let { session, id }: { session: Session; id: NodeId } = $props();
 
   const trail = $derived(ancestorsOf(session.tree, id));
-  // G-1. The first crumb is the root this row actually hangs under, which is
-  // `All` for the tree and one of the two day lists for an agenda item.
-  const root = $derived(rootLabelOf(session.tree, id, Date.now()));
+  // R-1, W-1. The first crumb is the root this row actually hangs under: `All`
+  // for the tree, Timely or Calendar for theirs.
+  const root = $derived(rootLabelOf(session.tree, id));
 </script>
 
 <nav class="flex flex-wrap items-center gap-1 text-sm text-ink-muted" aria-label="Breadcrumb" data-testid="breadcrumbs">

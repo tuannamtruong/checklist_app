@@ -9,8 +9,6 @@ import type { NodeId } from '../core/types';
 export type Route =
   | { name: 'root' }
   | { name: 'node'; id: NodeId }
-  | { name: 'today' }
-  | { name: 'tomorrow' }
   | { name: 'timely' }
   | { name: 'calendar'; week: boolean }
   | { name: 'done' }
@@ -25,14 +23,11 @@ export type Route =
 export function routeOf(hash: string): Route {
   const path = hash.replace(/^#/, '');
   if (path === '' || path === '/') return { name: 'root' };
-  // G-7. Two routes rather than one carrying which list: they are two pages a
-  // person links to and returns to, and a day is not a parameter of anything.
-  if (path === '/today') return { name: 'today' };
-  if (path === '/tomorrow') return { name: 'tomorrow' };
-  // R-8. A third list that is not the tree, and a third route beside the two.
+  // R-8. A list that is not the tree, and a route of its own.
   if (path === '/timely') return { name: 'timely' };
-  // W-2. Today and the week are two routes, so either is linkable and Back
-  // works — G-7's argument again — and nothing about the choice is stored.
+  // W-2. Today and the week are two routes rather than one carrying which: they
+  // are two pages a person links to and returns to, Back works, and nothing
+  // about the choice is stored.
   if (path === '/calendar') return { name: 'calendar', week: false };
   if (path === '/calendar/week') return { name: 'calendar', week: true };
   // A-7. The tags of the tree gathered away from any one list, and a route
@@ -65,10 +60,6 @@ export function hrefOf(route: Route): string {
       return '#/';
     case 'node':
       return `#/n/${encodeURIComponent(route.id)}`;
-    case 'today':
-      return '#/today';
-    case 'tomorrow':
-      return '#/tomorrow';
     case 'timely':
       return '#/timely';
     case 'calendar':
@@ -92,14 +83,10 @@ export function hrefOf(route: Route): string {
   }
 }
 
-/** G-7's two, in the nav under `All` — requirements.md §4.4. */
-export const TODAY_HREF = hrefOf({ name: 'today' });
-export const TOMORROW_HREF = hrefOf({ name: 'tomorrow' });
-
-/** R-8's third, beside them and for the same reason — requirements.md §4.5. */
+/** R-8's list, in the nav under `All` — requirements.md §4.5. */
 export const TIMELY_HREF = hrefOf({ name: 'timely' });
 
-/** W-2's two, the fourth list's today and its week — requirements.md §4.7. */
+/** W-2's two, the calendar's today and its week — requirements.md §4.7. */
 export const CALENDAR_HREF = hrefOf({ name: 'calendar', week: false });
 export const CALENDAR_WEEK_HREF = hrefOf({ name: 'calendar', week: true });
 

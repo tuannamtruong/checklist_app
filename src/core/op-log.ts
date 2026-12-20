@@ -16,6 +16,7 @@ import { isRepeat } from './calendar';
 import {
   KINDS,
   PRIORITIES,
+  ROOT,
   type DeviceId,
   type Kind,
   type Op,
@@ -102,6 +103,17 @@ function readKind(value: unknown): Kind | null {
   return RENAMED_KINDS[value] ?? null;
 }
 
+/**
+ * G-1, withdrawn. Today and Tomorrow hung their items under `agenda`, a parent
+ * that is not a node; this build has no such list, so it reads that parent as
+ * `root` and the items are in `All` — the same read-time rename `list` gets,
+ * for the same reason. Read as an unknown parent instead, T-6 would put them in
+ * `All` anyway and raise a conflict row for every one.
+ */
+function readParent(parent: string): string {
+  return parent === 'agenda' ? ROOT : parent;
+}
+
 function isPriority(value: unknown): value is Priority {
   return typeof value === 'string' && (PRIORITIES as readonly string[]).includes(value);
 }
@@ -158,7 +170,7 @@ function parseOp(line: string, dev: DeviceId): Op | null {
       const { parent, order } = value;
       const kind = readKind(value['kind']);
       if (typeof parent !== 'string' || kind === null || typeof order !== 'string') return null;
-      return { op: 'create', id, parent, kind, order, c, at, dev, ...seen };
+      return { op: 'create', id, parent: readParent(parent), kind, order, c, at, dev, ...seen };
     }
     case 'set': {
       const op: SetOp = { op: 'set', id, c, at, dev, ...seen };
@@ -197,7 +209,7 @@ function parseOp(line: string, dev: DeviceId): Op | null {
     case 'move': {
       const { parent, order } = value;
       if (typeof parent !== 'string' || typeof order !== 'string') return null;
-      return { op: 'move', id, parent, order, c, at, dev, ...seen };
+      return { op: 'move', id, parent: readParent(parent), order, c, at, dev, ...seen };
     }
     case 'delete':
       return { op: 'delete', id, c, at, dev, ...seen };

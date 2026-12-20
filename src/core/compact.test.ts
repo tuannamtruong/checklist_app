@@ -24,7 +24,7 @@ import {
 import { foldOps } from './materialise';
 import { allOps, opVectors, type DeviceOps } from './merge';
 import { Replica, random, settle } from './test-support';
-import { AGENDA, CALENDAR, ROOT, TIMELY, type Kind, type NodeId, type Op, type ParentId } from './types';
+import { CALENDAR, ROOT, TIMELY, type Kind, type NodeId, type Op, type ParentId } from './types';
 
 const SEED = Number(process.env['SEED'] ?? 20_260_819);
 
@@ -257,7 +257,7 @@ describe('a superseded day — G-2', () => {
   it('is dropped like any other field this device overwrote, and the fold is identical', () => {
     const replica = new Replica('aaaa0001', 1_000);
     const parcel = replica.run((tree, ctx) =>
-      createLastChild(tree, ctx, AGENDA, { title: 'Parcel', day: '2026-09-08' }),
+      createLastChild(tree, ctx, CALENDAR, { title: 'Parcel', day: '2026-09-08' }),
     )[0]!.id;
     replica.at(2_000).run((tree, ctx) => setDay(tree, ctx, parcel, '2026-09-09'));
     replica.at(3_000).run((tree, ctx) => setDay(tree, ctx, parcel, '2026-09-10'));

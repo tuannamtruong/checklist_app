@@ -35,7 +35,7 @@ function created(op: Extract<Op, { op: 'create' }>): Node {
     tags: [],
     priority: 'none',
     // G-2. Null on a tree row and set by the `set` that follows the create on
-    // an agenda one, exactly as a title is.
+    // a timely or calendar one, exactly as a title is.
     day: null,
     // R-2. Null here as well: the page that creates a timely row is what gives
     // it a period, in the `set` that follows the create — exactly as a day is.

@@ -17,8 +17,6 @@
     TAGS_HREF,
     TIMELY_HREF,
     CALENDAR_HREF,
-    TODAY_HREF,
-    TOMORROW_HREF,
   } from '../app/router.svelte';
 
   let {
@@ -29,8 +27,6 @@
     dismissals,
     topbar,
     currentId,
-    todayOpen,
-    tomorrowOpen,
     timelyOpen,
     calendarOpen,
     tagsOpen,
@@ -47,16 +43,13 @@
     view: ViewState;
     /** T-18. The sidebar's rows carry the row menu, which edits like any other. */
     focus: RowFocus;
-    /** T-18. The day those edits are made on — G-6, R-4. */
+    /** T-18. The day those edits are made on — R-4. */
     now: number;
     dismissals: Dismissals;
     /** X-27. The phone's top bar, when the route has one to give it. */
     topbar?: Snippet;
     currentId: string | null;
-    /** G-7. Which of the two day lists is open, if either. */
-    todayOpen: boolean;
-    tomorrowOpen: boolean;
-    /** R-8. The third list beside them, which is not a day at all. */
+    /** R-8. The repeating list, which is not in the tree. */
     timelyOpen: boolean;
     /** W-2. Either of the two calendar routes. */
     calendarOpen: boolean;
@@ -77,33 +70,11 @@
   // entry teaches a user to stop reading it.
   const pending = $derived(session.conflicts.filter((row) => !dismissals.has(row.id)).length);
 
-  // G-7's two and R-8's third, in one list because they are one block of links.
-  // `data-agenda` stays the two days' own attribute — Timely is not a day, and
-  // the test id says which of the two kinds of entry a link is.
+  // R-8's list and W-2's, in one list because they are one block of links.
   const cornerLinks = $derived([
-    { href: TODAY_HREF, label: 'Today', open: todayOpen, testid: 'agenda-link', day: 'today' },
-    {
-      href: TOMORROW_HREF,
-      label: 'Tomorrow',
-      open: tomorrowOpen,
-      testid: 'agenda-link',
-      day: 'tomorrow',
-    },
-    {
-      href: TIMELY_HREF,
-      label: 'Timely',
-      open: timelyOpen,
-      testid: 'timely-link',
-      day: undefined,
-    },
+    { href: TIMELY_HREF, label: 'Timely', open: timelyOpen, testid: 'timely-link' },
     // W-2. Under Timely, above the rule, for the same reason: not in the tree.
-    {
-      href: CALENDAR_HREF,
-      label: 'Calendar',
-      open: calendarOpen,
-      testid: 'calendar-link',
-      day: undefined,
-    },
+    { href: CALENDAR_HREF, label: 'Calendar', open: calendarOpen, testid: 'calendar-link' },
   ]);
 </script>
 
@@ -136,10 +107,10 @@
     data-testid="sidebar"
     data-open={view.drawerOpen}
   >
-    <!-- G-7, R-8 and X-32. Four links in one column with one padding: the two
-         day lists and Timely are not in the tree, so they sit with the corner
-         and above the rule that separates it from the lists under it —
-         requirements.md §4.4, §4.5. Same weight as the corner and no glyph, and
+    <!-- R-8, W-2 and X-32. Three links in one column with one padding: Timely
+         and Calendar are not in the tree, so they sit with the corner and above
+         the rule that separates it from the lists under it —
+         requirements.md §4.5, §4.7. Same weight as the corner and no glyph, and
          the block's padding is one step narrower than the corner's used to be
          so that each link's own padding puts the labels back on the same left
          edge — with the whole width behind them to be hit on. -->
@@ -149,7 +120,7 @@
              this is the way back to the top of the tree, and that page has been
              headed with the same word since it existed — requirements.md §10.
              X-32 gives it the row rather than its own four letters: it is the
-             first of four entries that do the same thing, and it was the only
+             first of three entries that do the same thing, and it was the only
              one a click had to land on the word to reach. -->
         <a
           href="#/"
@@ -180,7 +151,6 @@
           class="sidebar-text truncate rounded-md px-1 py-1 font-semibold hover:bg-surface-sunken"
           class:bg-accent-soft={entry.open}
           data-testid={entry.testid}
-          data-agenda={entry.day}
           onclick={() => view.setDrawer(false)}
         >
           {entry.label}

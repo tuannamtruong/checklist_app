@@ -27,15 +27,15 @@
     focus: RowFocus;
     parent: ParentId;
     /**
-     * G-6 and R-4. The day, handed down rather than read here: a row asks
-     * whether a timely item is due and the menu asks which day move it offers,
-     * and both have to turn over when the page they are on does.
+     * R-4. The day, handed down rather than read here: a row asks whether a
+     * timely item is due, and that has to turn over when the page it is on
+     * does.
      */
     now: number;
     /**
-     * G-3. The ids this list may draw, or null for all of them. The agenda's two
-     * pages are one parent asked two questions about a day, and a row the day
-     * leaves out is left out of the *rows* rather than of the rendering — so
+     * W-4. The ids this list may draw, or null for all of them. A calendar day
+     * is one parent asked a question about a date, and a row the date leaves
+     * out is left out of the *rows* rather than of the rendering — so
      * `↑`, `Alt-↓` and `Enter` move through what is on screen and nothing else.
      *
      * A-4's tag filter was the other caller until the tags moved to `#/tags`.

@@ -3,10 +3,10 @@
   // day, and the activities on it, stacked in sibling order.
   //
   // It adds no row rendering of its own: `TreeView` over `CALENDAR` with this
-  // date's activities as its `only` set, the mechanism A-4 and G-3 already use.
+  // date's activities as its `only` set, the mechanism A-4 already used.
   // So the keyboard, the menu, the caret and a drag within the day come free,
   // and `↑`/`↓` stay inside this column because the rows are this column's.
-  import { dayKey } from '../core/agenda';
+  import { dayKey } from '../core/day';
   import { calendarIds, dayTotal, formatMinutes, weekdayName } from '../core/calendar';
   import { CALENDAR } from '../core/types';
   import type { Session } from '../app/Session.svelte';
