@@ -1519,7 +1519,7 @@ that blocked the page for the length of every provider call froze the drawer for
 
 | ID | Requirement | State | Implemented in |
 | --- | --- | --- | --- |
-| PF-1 | A per-device performance log, off by default and switched on under Settings → This device. It records how long each folder call, cycle phase, long task and slow tap took, and writes them to `checklist.<id>.perf.jsonl` in the folder when the app is hidden, overwriting rather than appending. Nothing in the merge reads it: peers list only `.ops.jsonl`. A Copy button is the way out when the file does not arrive | ✅ | `src/app/perf-log.svelte.ts`, `src/ui/SettingsPage.svelte` |
+| PF-1 | A per-device performance log, off by default and switched on under Settings → This device. It records how long each folder call, cycle phase, long task and slow tap took (a failed call also with the reason the adapter gave, such as the loopback helper's error text), and writes them to `checklist.<id>.perf.jsonl` in the folder when the app is hidden, overwriting rather than appending. Nothing in the merge reads it: peers list only `.ops.jsonl`. A Copy button is the way out when the file does not arrive | ✅ | `src/app/perf-log.svelte.ts`, `src/ui/SettingsPage.svelte` |
 
 ## 14. Engineering constraints
 

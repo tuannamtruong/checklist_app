@@ -33,10 +33,21 @@ interface FileMeta {
 }
 
 export class HttpFolderError extends Error {
-  constructor(action: string, name: string, status: number | string) {
-    super(`folder helper: ${action} ${name} failed: ${status}`);
+  constructor(action: string, name: string, status: number | string, reason = '') {
+    super(`folder helper: ${action} ${name} failed: ${status}${reason ? ` (${reason})` : ''}`);
     this.name = 'HttpFolderError';
   }
+}
+
+/** The error, with the helper's own `{"error": ...}` as the reason — a bare 500 says nothing about why. */
+async function failed(action: string, name: string, response: Response): Promise<HttpFolderError> {
+  let reason = '';
+  try {
+    reason = String(((await response.json()) as { error?: unknown }).error ?? '');
+  } catch {
+    // Not the helper's JSON: the status is all there is.
+  }
+  return new HttpFolderError(action, name, response.status, reason);
 }
 
 /**
@@ -62,7 +73,7 @@ export function httpFolder(base = BASE): FolderAdapter {
   return {
     async list() {
       const response = await fetch(`${base}/list?prefix=`);
-      if (!response.ok) throw new HttpFolderError('listing', base, response.status);
+      if (!response.ok) throw await failed('listing', base, response);
       const metas = (await response.json()) as FileMeta[];
       return metas.map((meta) => meta.path);
     },
@@ -70,7 +81,7 @@ export function httpFolder(base = BASE): FolderAdapter {
     async read(name) {
       const response = await fetch(fileUrl(name));
       if (response.status === 404) return null;
-      if (!response.ok) throw new HttpFolderError('reading', name, response.status);
+      if (!response.ok) throw await failed('reading', name, response);
       return isPictureName(name) ? await response.blob() : await response.text();
     },
 
@@ -80,14 +91,14 @@ export function httpFolder(base = BASE): FolderAdapter {
         headers: { 'content-type': 'application/octet-stream' },
         body: content,
       });
-      if (!response.ok) throw new HttpFolderError('writing', name, response.status);
+      if (!response.ok) throw await failed('writing', name, response);
     },
 
     async remove(name) {
       refuseUnlessPicture(name);
       const response = await fetch(fileUrl(name), { method: 'DELETE' });
       if (!response.ok && response.status !== 404) {
-        throw new HttpFolderError('removing', name, response.status);
+        throw await failed('removing', name, response);
       }
     },
   };

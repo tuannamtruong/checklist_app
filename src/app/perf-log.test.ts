@@ -55,4 +55,11 @@ describe('perf log', () => {
     expect(head).toMatchObject({ k: 'context', nodes: 3 });
     expect(entry).toMatchObject({ k: 'x' });
   });
+
+  it('records a failed folder call with its reason, and still throws', async () => {
+    perfLog.setOn(true);
+    const broken = { ...memoryFolder(), write: () => Promise.reject(new Error('folder helper: 500 (busy)')) };
+    await expect(timedFolder(broken).write('checklist.1111aaaa.ops.jsonl', 'x')).rejects.toThrow('busy');
+    expect(JSON.parse(perfLog.text)).toMatchObject({ k: 'bridge', m: 'write', err: 'Error: folder helper: 500 (busy)' });
+  });
 });

@@ -40,6 +40,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -167,9 +168,27 @@ class Folder:
         # Write-then-rename, which is S-8's half of the bargain on this side: a
         # provider's client watching the folder must never see a partial file
         # and upload it. os.replace is atomic on both POSIX and Windows.
-        tmp = path.with_name(f".{path.name}.tmp")
+        #
+        # The temp name is per request: the server is threaded, and two writes
+        # of one name (two tabs of the app) sharing one temp file had the second
+        # os.replace find it already moved -- a 500.
+        tmp = path.with_name(f".{path.name}.{threading.get_ident()}.tmp")
         tmp.write_bytes(data)
-        os.replace(tmp, path)
+        try:
+            # On Windows the cloud client, the indexer or an antivirus scan
+            # holds the destination open for a moment after every change, and
+            # os.replace then fails with access denied / sharing violation
+            # (WinError 5 / 32) -- a 500 for what is only a busy file. It frees
+            # it within a second, so wait for that rather than fail the write.
+            for wait in (0.05, 0.1, 0.2, 0.4, 0.8, 1.6):
+                try:
+                    os.replace(tmp, path)
+                    return
+                except PermissionError:
+                    time.sleep(wait)
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
     def remove(self, rel: str) -> None:
         if not rel.startswith(f"{PICTURES}/"):

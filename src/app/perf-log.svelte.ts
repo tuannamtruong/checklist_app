@@ -149,8 +149,16 @@ export function timedFolder(folder: FolderAdapter): FolderAdapter {
   const time = async <T>(m: string, name: string, run: () => Promise<T>, size: (value: T) => number): Promise<T> => {
     if (!perfLog.on) return run();
     const start = performance.now();
-    const value = await run();
-    perfLog.record({ k: 'bridge', m, n: name, ms: Math.round(performance.now() - start), b: size(value) });
+    const ms = () => Math.round(performance.now() - start);
+    let value: T;
+    try {
+      value = await run();
+    } catch (error) {
+      // A failed call is the line most worth having: the helper's 500 says why.
+      perfLog.record({ k: 'bridge', m, n: name, ms: ms(), err: String(error) });
+      throw error;
+    }
+    perfLog.record({ k: 'bridge', m, n: name, ms: ms(), b: size(value) });
     return value;
   };
   const bytes = (content: string | Blob | null) =>
