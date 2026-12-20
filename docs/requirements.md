@@ -1520,6 +1520,7 @@ that blocked the page for the length of every provider call froze the drawer for
 | ID | Requirement | State | Implemented in |
 | --- | --- | --- | --- |
 | PF-1 | A per-device performance log, off by default and switched on under Settings → This device. It records how long each folder call, cycle phase, long task and slow tap took (a failed call also with the reason the adapter gave, such as the loopback helper's error text), and writes them to `checklist.<id>.perf.jsonl` in the folder when the app is hidden, overwriting rather than appending. Nothing in the merge reads it: peers list only `.ops.jsonl`. A Copy button is the way out when the file does not arrive | ✅ | `src/app/perf-log.svelte.ts`, `src/ui/SettingsPage.svelte` |
+| PF-2 | While PF-1 is on, the same log records what happens to C-6's dismissals, as `k: "dismissal"` lines: how many were loaded at startup, each dismiss and restore, each prune that dropped something — with the ids it dropped, how many rows derived at that moment and what the folder had delivered by then (`files`, `peers` and `peerBytes` are all 0 before the first cycle), and a write that replaced a set some other tab stored after this one last read it, with the ids that write lost. A diagnosis for [§15](#15-deviations-and-defects-found-during-verification) row 12; it goes when that row closes | ✅ | `src/app/dismissals.svelte.ts`, `src/ui/ConflictsPage.svelte` |
 
 ## 14. Engineering constraints
 
@@ -1529,9 +1530,10 @@ _Not written yet._ Expected to cover: the no-server rule, the four-method adapte
 
 ## 15. Deviations and defects found during verification
 
-What M1, M2 and M3 leave standing, in the order it matters. Every row here but the last is a deliberate gap rather than
-a discovered bug — `npm test` and `npm run ui-smoke` both pass. Row 11 is the exception: a defect found by running the
-Windows bundle in Firefox, fixed rather than accepted, and the reason X-18 exists.
+What M1, M2 and M3 leave standing, in the order it matters. Every row here but the last two is a deliberate gap rather
+than a discovered bug — `npm test` and `npm run ui-smoke` both pass. Rows 11 and 12 are the exceptions: defects found in
+use. Row 11 was found by running the Windows bundle in Firefox, fixed rather than accepted, and is the reason X-18
+exists. Row 12 is open, and PF-2 is logging it.
 
 | # | Deviation | Why it stands |
 | --- | --- | --- |
@@ -1546,6 +1548,7 @@ Windows bundle in Firefox, fixed rather than accepted, and the reason X-18 exist
 | 9 | A device with no name is still eight hex characters | **Closed by D-5.** A device now names itself on its first write — `Win-Chro-a3f1`, from the platform, the browser and the first four digits of its own id — so the list and the conflict rows start from something readable and the typed name is an improvement on a name rather than the only one there is. Eight hex characters survive in one place: a peer whose build predates D-5 and that nobody ever named |
 | 10 | The Windows and Android bundles are built but unobserved | `make windows` and `make apk` produce them — [architecture.md §7 Packaging](architecture.md#7-packaging) — which is what row 1 was waiting for. Running them against a real provider's client is still [test.md §3.7 Platform](test.md#37-platform)'s checklist and has not been done |
 | 11 | The Windows bundle in Firefox showed "This browser only — not synced" while the helper beside it held the folder | **Found in use, fixed by X-18.** Not a Firefox bug and nothing to do with the adapter: the device had a stored choice of `local` from a launch that had no folder yet, that choice outranked every shell at startup, and the only way out on offer was the File System Access picker — which is the one thing Firefox does not have, so the screen said "this browser cannot open a folder at all" and meant it. Edge was unaffected because it had answered the setup screen with a picked folder instead. The fix is one line of precedence rather than a new button: `local` is the absence of a folder, so a shell holding one now outranks it — [architecture.md §4 The folder adapter](architecture.md#4-the-folder-adapter) |
+| 12 | Dismissed conflict rows come back, the same ids every time | **Found in use, open; PF-2 logs it.** `scripts/dismissal-repro.mjs` reproduces it in Chromium, and its log shows the cause: `ConflictsPage` prunes the dismissals against the rows that derive at the moment it mounts. When the app starts on `#/conflicts` — a reload, a reopened PWA, a deep link — `Session.open` has read only this device's file, and the first cycle has not read a peer yet. Every row needs a peer's ops, so none of them derives, and the prune erases every dismissal from `localStorage`. Then the cycle derives the rows again. A second way to lose them is row 8's shape: two tabs each hold the whole set, and the later write replaces the earlier one. In the repro, the reload loads one dismissal, and 16 ms later a `prune` line drops it with `live: 0` and `files`, `peers` and `peerBytes` all 0. The same `prune` line, or an `overwrite` line, in the `perf.jsonl` of the device that saw the rows come back says which of the two it was |
 
 ## 16. Explicitly out of scope
 

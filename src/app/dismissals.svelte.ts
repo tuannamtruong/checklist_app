@@ -7,21 +7,29 @@
 //
 // They are pruned against the rows that still derive, so an id whose conflict
 // has been settled by an ordinary edit stops costing bytes.
+//
+// PF-2: while the perf log is on, every change to the set is a `dismissal` line
+// in it — requirements.md §15 row 12, dismissed rows coming back.
+
+import { perfLog } from './perf-log.svelte';
 
 const DISMISSED_KEY = 'checklist.conflicts.dismissed';
 
 export class Dismissals {
   private readonly storage: Storage;
   private ids = $state<ReadonlySet<string>>(new Set());
+  /** What this object last read or wrote, so a write can tell another tab wrote since. */
+  private stored: string | null = null;
 
   constructor(storage: Storage = window.localStorage) {
     this.storage = storage;
-    this.ids = this.load();
+    this.stored = storage.getItem(DISMISSED_KEY);
+    this.ids = this.parse(this.stored);
+    perfLog.record({ k: 'dismissal', m: 'load', n: this.ids.size });
   }
 
-  private load(): Set<string> {
+  private parse(raw: string | null): Set<string> {
     try {
-      const raw = this.storage.getItem(DISMISSED_KEY);
       if (!raw) return new Set();
       const parsed: unknown = JSON.parse(raw);
       return Array.isArray(parsed) ? new Set(parsed.filter((id) => typeof id === 'string')) : new Set();
@@ -32,8 +40,14 @@ export class Dismissals {
   }
 
   private save(ids: ReadonlySet<string>): void {
+    const now = this.storage.getItem(DISMISSED_KEY);
+    if (now !== this.stored) {
+      const lost = [...this.parse(now)].filter((id) => !ids.has(id));
+      perfLog.record({ k: 'dismissal', m: 'overwrite', n: ids.size, lost: lost.length, ids: lost.join(' ') });
+    }
     this.ids = ids;
-    this.storage.setItem(DISMISSED_KEY, JSON.stringify([...ids]));
+    this.stored = JSON.stringify([...ids]);
+    this.storage.setItem(DISMISSED_KEY, this.stored);
   }
 
   has(id: string): boolean {
@@ -43,6 +57,7 @@ export class Dismissals {
   dismiss(id: string): void {
     if (this.ids.has(id)) return;
     this.save(new Set([...this.ids, id]));
+    perfLog.record({ k: 'dismissal', m: 'dismiss', n: this.ids.size, ids: id });
   }
 
   restore(id: string): void {
@@ -50,13 +65,27 @@ export class Dismissals {
     const next = new Set(this.ids);
     next.delete(id);
     this.save(next);
+    perfLog.record({ k: 'dismissal', m: 'restore', n: this.ids.size, ids: id });
   }
 
-  /** Drop dismissals for rows that no longer derive from merged state. */
-  prune(live: Iterable<string>): void {
+  /**
+   * Drop dismissals for rows that no longer derive from merged state.
+   * `context` is what the folder had delivered by then, for PF-2's line only.
+   */
+  prune(live: Iterable<string>, context: Record<string, number> = {}): void {
     const known = new Set(live);
     const kept = [...this.ids].filter((id) => known.has(id));
     if (kept.length === this.ids.size) return;
+    const dropped = [...this.ids].filter((id) => !known.has(id));
     this.save(new Set(kept));
+    perfLog.record({
+      k: 'dismissal',
+      m: 'prune',
+      n: kept.length,
+      dropped: dropped.length,
+      live: known.size,
+      ...context,
+      ids: dropped.join(' '),
+    });
   }
 }

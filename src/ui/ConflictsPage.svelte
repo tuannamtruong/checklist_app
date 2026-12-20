@@ -6,6 +6,7 @@
   // edit. That is the whole design — a device that has read both sides and
   // writes the field again dominates both, so settling a race needs no protocol
   // and no second code path.
+  import { untrack } from 'svelte';
   import {
     describeField,
     describeValue,
@@ -25,8 +26,14 @@
   const hidden = $derived(session.conflicts.length - rows.length);
 
   // C-6: a dismissal for a row that no longer derives is dead weight, and the
-  // list of live ids is the only thing that can say which those are.
-  $effect(() => dismissals.prune(session.conflicts.map((row) => row.id)));
+  // list of live ids is the only thing that can say which those are. PF-2: the
+  // context is what the folder had delivered when it ran — §15 row 12.
+  $effect(() =>
+    dismissals.prune(
+      session.conflicts.map((row) => row.id),
+      untrack(() => session.perfContext),
+    ),
+  );
 
   function titleOf(id: string): string {
     return session.tree.nodes[id]?.title || 'Untitled';
