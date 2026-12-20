@@ -11,7 +11,7 @@ import type { ConflictField, FieldValue } from './conflicts';
 import { keyBetween } from './order';
 import { cleanTags, sameTags } from './tags';
 import { dayKey } from './agenda';
-import { isMinutes, isTickedOn, occurrenceOf } from './calendar';
+import { dayBefore, formatRepeat, isMinutes, isRepeat, isTickedOn, occurrenceOf, type Repeat } from './calendar';
 import { isDue, nextDue, parsePeriod, periodOf } from './timely';
 import {
   childrenOf,
@@ -34,6 +34,7 @@ import {
   type Op,
   type ParentId,
   type Priority,
+  type SetOp,
 } from './types';
 
 function stamp(ctx: EditContext): { c: number; at: number; dev: string } {
@@ -302,7 +303,7 @@ export function setEvery(
 ): Op[] {
   const node = tree.nodes[id];
   if (!isWritable(node) || node.every === every) return [];
-  if (every !== null && parsePeriod(every) === null) return [];
+  if (every !== null && parsePeriod(every) === null && !isRepeat(every)) return [];
   return [{ op: 'set', id, every, ...stamp(ctx) }];
 }
 
@@ -351,16 +352,52 @@ export function setTicked(
 }
 
 /**
- * W-6 and W-9: the box on a calendar row. Ticking writes the date of the
- * occurrence on screen, never `done`, so the row stays where it is; unticking
- * writes null. Next week's occurrence is another date, so the tick lapses with
- * nothing written.
+ * W-6, W-9 and W-11: the box on a calendar row, for the occurrence on `date`.
+ * Ticking writes that date, never `done`, so the row stays where it is.
+ * Unticking a one-time activity writes null; unticking a weekly one writes the
+ * day before, since every occurrence up to `ticked` reads as ticked. Next
+ * week's occurrences are later dates, so the tick lapses with nothing written.
  */
-export function tickCalendar(tree: ResolvedTree, ctx: EditContext, id: NodeId): Op[] {
+export function tickCalendar(
+  tree: ResolvedTree,
+  ctx: EditContext,
+  id: NodeId,
+  date?: string,
+): Op[] {
   const node = tree.nodes[id];
   if (!isWritable(node) || node.kind !== 'task') return [];
   const now = ctx.now();
-  return setTicked(tree, ctx, id, isTickedOn(node, now) ? null : occurrenceOf(node, now));
+  const on = date ?? occurrenceOf(node, now);
+  if (!isTickedOn(node, now, on)) return setTicked(tree, ctx, id, on);
+  return setTicked(tree, ctx, id, node.every === null ? null : dayBefore(on));
+}
+
+/**
+ * W-7, W-11 and W-12: weekly on these weekdays, so many times — or once, for
+ * null. Either way the series starts today, which is what "stop after N times"
+ * counts from (W-12), so `day` is written in the same op. Making it once also
+ * clears the tick: a one-time activity occurs on its `ticked` date, and a tick
+ * from the series would put it there.
+ */
+export function setCalendarRepeat(
+  tree: ResolvedTree,
+  ctx: EditContext,
+  id: NodeId,
+  repeat: Repeat | null,
+): Op[] {
+  const node = tree.nodes[id];
+  if (!isWritable(node)) return [];
+  const every = repeat === null ? null : formatRepeat(repeat);
+  if (repeat !== null && every === null) return [];
+  const now = ctx.now();
+  const fields: Partial<SetOp> = {};
+  if (node.every !== every) fields.every = every;
+  const day = every !== null ? dayKey(now) : occurrenceOf(node, now);
+  if (node.day !== day) fields.day = day;
+  if (every === null && node.ticked !== null) fields.ticked = null;
+  if (Object.keys(fields).length === 0) return [];
+  const op: SetOp = { ...fields, op: 'set', id, ...stamp(ctx) };
+  return [op];
 }
 
 /**

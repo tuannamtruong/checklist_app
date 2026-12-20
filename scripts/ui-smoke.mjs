@@ -990,18 +990,22 @@ async function main() {
     let swim = await rowByTitle(page, 'Swim');
     check(
       'a new activity is today’s and repeats weekly — W-7',
-      (await swim.locator('[data-testid="calendar-repeat"]').getAttribute('aria-pressed')) === 'true',
+      (await swim.locator('[data-testid="calendar-settings"]').getAttribute('data-weekly')) === 'true',
       await swim.innerText(),
     );
 
-    // W-5. The chip opens the minutes, and the day header totals them.
-    await swim.locator('[data-testid="duration-chip"]').click();
+    // W-5 and W-13. The one button opens the settings dialog, and the day header totals the minutes.
+    await swim.locator('[data-testid="calendar-settings"]').click();
+    check(
+      'the settings button opens a modal dialog — W-13',
+      await page.locator('[data-testid="calendar-editor"]').evaluate((d) => d.open && d.matches(':modal')),
+    );
     await page.locator('[data-testid="duration-minutes"]').fill('45');
     await page.locator('[data-testid="calendar-editor-close"]').click();
     swim = await rowByTitle(page, 'Swim');
     check(
       'a duration shows on the row and in the day’s total — W-5',
-      (await swim.locator('[data-testid="duration-chip"]').innerText()).trim() === '45m' &&
+      (await swim.locator('[data-testid="calendar-settings"]').innerText()).includes('45m') &&
         (await page.locator('[data-testid="day-total"]').innerText()).trim() === '45m',
       await swim.innerText(),
     );
@@ -1053,17 +1057,20 @@ async function main() {
     await thirdDay.locator('[data-testid="quick-add"]').fill('Dentist');
     await page.keyboard.press('Enter');
     let dentist = await rowByTitle(page, 'Dentist');
-    await dentist.locator('[data-testid="calendar-repeat"]').click();
+    await dentist.locator('[data-testid="calendar-settings"]').click();
+    await page.locator('[data-testid="calendar-once"]').check();
+    await page.locator('[data-testid="calendar-editor-close"]').click();
     dentist = await rowByTitle(page, 'Dentist');
     check(
-      'the repeat chip makes it once — W-7',
-      (await dentist.locator('[data-testid="calendar-repeat"]').getAttribute('aria-pressed')) === 'false',
+      'the dialog makes it once — W-7',
+      (await dentist.locator('[data-testid="calendar-settings"]').getAttribute('data-weekly')) === 'false',
       await dentist.innerText(),
     );
     await dentist.locator('[data-testid="row-menu-button"]').click();
     await page.locator('[data-testid="row-menu"] [data-action="calendar-edit"]').click();
     const fifthDate = await page.locator('[data-testid="calendar-day"]').nth(4).getAttribute('data-date');
     await page.locator('[data-testid="calendar-day-select"]').selectOption(fifthDate);
+    await page.locator('[data-testid="calendar-editor-close"]').click();
     check(
       'the menu’s day select moves it to another column — W-10',
       (await page
@@ -1094,6 +1101,29 @@ async function main() {
     const weekOverflow = await page.evaluate(() => document.body.scrollWidth - window.innerWidth);
     check('and the week overflows nothing sideways', weekOverflow <= 0, String(weekOverflow));
     await page.screenshot({ path: join(shots, 'calendar-week.png'), fullPage: true });
+
+    // W-11 and W-12. A second weekday puts Swim in a second column, and a count shows its last date.
+    const swimDays = () =>
+      page.locator('[data-testid="calendar-day"]').evaluateAll((days) =>
+        days.filter((day) =>
+          [...day.querySelectorAll('[data-testid="title"]')].some((input) => input.value === 'Swim'),
+        ).map((day) => day.dataset.date),
+      );
+    const fourthDate = await page.locator('[data-testid="calendar-day"]').nth(3).getAttribute('data-date');
+    const fourthWeekday = new Date(`${fourthDate}T12:00`).getDay();
+    await (await rowByTitle(page, 'Swim')).locator('[data-testid="calendar-settings"]').click();
+    await page.locator(`[data-testid="calendar-weekdays"] [data-weekday="${fourthWeekday}"]`).click();
+    await page.locator('[data-testid="calendar-times"]').fill('4');
+    await page.locator('[data-testid="calendar-times"]').press('Tab');
+    await page.waitForSelector('[data-testid="calendar-last"]');
+    await page.screenshot({ path: join(shots, 'calendar-settings.png') });
+    await page.locator('[data-testid="calendar-editor-close"]').click();
+    const twoDays = await swimDays();
+    check(
+      'a second weekday puts the activity in a second column, and a count shows its last date — W-11, W-12',
+      twoDays.length === 2 && twoDays[1] === fourthDate,
+      JSON.stringify(twoDays),
+    );
 
     await page.locator('[data-testid="all-lists-link"]').click();
     await page.waitForSelector('[data-testid="calendar-page"]', { state: 'detached' });

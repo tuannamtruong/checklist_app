@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   calendarIds,
+  formatRepeat,
+  lastOccurrence,
+  occurrencesOf,
+  parseRepeat,
   carriedFrom,
   dayTotal,
   formatMinutes,
@@ -16,6 +20,7 @@ import {
   createLastChild,
   createSiblingBelow,
   setCalendarDay,
+  setCalendarRepeat,
   setEvery,
   setMinutes,
   tickCalendar,
@@ -128,6 +133,17 @@ describe('the tick — W-6, W-9', () => {
     const id = activity(session, ctx, 'Swim', '2026-12-22');
     session.apply(tickCalendar(session.tree, ctx.at(SAT), id));
     session.apply(tickCalendar(session.tree, ctx.at(SAT + 1), id));
+    // W-11. Weekly: the day before, so nothing from this occurrence on reads ticked.
+    expect(session.tree.nodes[id]!.ticked).toBe('2026-12-21');
+    expect(isTickedOn(session.tree.nodes[id]!, SAT)).toBe(false);
+  });
+
+  it('unticks a one-time activity to null', () => {
+    const session = new Session();
+    const ctx = new FakeContext();
+    const id = activity(session, ctx, 'Dentist', '2026-12-22', null);
+    session.apply(tickCalendar(session.tree, ctx.at(SAT), id));
+    session.apply(tickCalendar(session.tree, ctx.at(SAT + 1), id));
     expect(session.tree.nodes[id]!.ticked).toBeNull();
   });
 });
@@ -207,5 +223,67 @@ describe('one level, one root — W-1', () => {
     expect(canMoveTo(session.tree, b, a)).toBe(false);
     expect(canMoveTo(session.tree, b, TIMELY)).toBe(false);
     expect(canMoveTo(session.tree, b, CALENDAR)).toBe(true);
+  });
+});
+
+describe('several weekdays, so many times — W-11, W-12', () => {
+  it('spells and reads the repeat in `every`', () => {
+    expect(formatRepeat({ days: [5, 1, 3, 1], times: 10 })).toBe('w135x10');
+    expect(formatRepeat({ days: [2], times: null })).toBe('w2');
+    expect(formatRepeat({ days: [], times: null })).toBeNull();
+    expect(parseRepeat('w135x10')).toEqual({ days: [1, 3, 5], times: 10 });
+    expect(parseRepeat('7d')).toBeNull();
+  });
+
+  it('puts a series on each of its weekdays in the window, starting today', () => {
+    const session = new Session();
+    const ctx = new FakeContext();
+    const id = activity(session, ctx, 'Gym', '2026-12-22');
+    session.apply(setCalendarRepeat(session.tree, ctx.at(SAT), id, { days: [1, 3, 5], times: null }));
+    const node = session.tree.nodes[id]!;
+    expect(node.every).toBe('w135');
+    expect(node.day).toBe('2026-12-19');
+    expect(occurrencesOf(node, SAT)).toEqual(['2026-12-21', '2026-12-23', '2026-12-25']);
+    expect(calendarIds(session.tree, '2026-12-23', SAT).has(id)).toBe(true);
+  });
+
+  it('stops after its count, counted from when it was set', () => {
+    // Mon and Wed from Sat 19th, three times: Mon 21, Wed 23, Mon 28.
+    expect(lastOccurrence('2026-12-19', { days: [1, 3], times: 3 })).toBe('2026-12-28');
+    expect(lastOccurrence('2026-12-21', { days: [1], times: 1 })).toBe('2026-12-21');
+    const session = new Session();
+    const ctx = new FakeContext();
+    const id = activity(session, ctx, 'Gym', '2026-12-19');
+    session.apply(setCalendarRepeat(session.tree, ctx.at(SAT), id, { days: [1, 3], times: 3 }));
+    const node = session.tree.nodes[id]!;
+    expect(occurrencesOf(node, SAT)).toEqual(['2026-12-21', '2026-12-23']);
+    expect(occurrencesOf(node, SAT + 7 * DAY)).toEqual(['2026-12-28']);
+    expect(occurrencesOf(node, SAT + 14 * DAY)).toEqual([]);
+  });
+
+  it('reads every occurrence up to the latest tick as ticked', () => {
+    const session = new Session();
+    const ctx = new FakeContext();
+    const id = activity(session, ctx, 'Gym', '2026-12-19');
+    session.apply(setCalendarRepeat(session.tree, ctx.at(SAT), id, { days: [1, 3], times: null }));
+    session.apply(tickCalendar(session.tree, ctx.at(SAT), id, '2026-12-23'));
+    const node = session.tree.nodes[id]!;
+    expect(isTickedOn(node, SAT, '2026-12-21')).toBe(true);
+    expect(isTickedOn(node, SAT, '2026-12-23')).toBe(true);
+    session.apply(tickCalendar(session.tree, ctx.at(SAT), id, '2026-12-23'));
+    expect(isTickedOn(session.tree.nodes[id]!, SAT, '2026-12-21')).toBe(true);
+    expect(isTickedOn(session.tree.nodes[id]!, SAT, '2026-12-23')).toBe(false);
+  });
+
+  it('turns once on the first occurrence, with the tick cleared', () => {
+    const session = new Session();
+    const ctx = new FakeContext();
+    const id = activity(session, ctx, 'Gym', '2026-12-19');
+    session.apply(setCalendarRepeat(session.tree, ctx.at(SAT), id, { days: [2], times: null }));
+    session.apply(tickCalendar(session.tree, ctx.at(SAT), id));
+    session.apply(setCalendarRepeat(session.tree, ctx.at(SAT), id, null));
+    const node = session.tree.nodes[id]!;
+    expect(node).toMatchObject({ every: null, day: '2026-12-22', ticked: null });
+    expect(setCalendarRepeat(session.tree, ctx.at(SAT), id, null)).toEqual([]);
   });
 });

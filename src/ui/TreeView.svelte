@@ -20,6 +20,7 @@
     now,
     only = null,
     open = null,
+    date = undefined,
   }: {
     session: Session;
     view: ViewState;
@@ -43,6 +44,8 @@
     only?: ReadonlySet<NodeId> | null;
     /** X-41. The row whose body is open in the pane, which its row says. */
     open?: NodeId | null;
+    /** W-11. The calendar date these rows are drawn under, handed to each row. */
+    date?: string;
   } = $props();
 
   // T-14. One drag at a time, and it belongs to the list being dragged within:
@@ -56,7 +59,7 @@
 
 <div class="flex flex-col" data-testid="tree">
   {#each rows as row (row.id)}
-    <Row ctx={{ session, view, focus, rows, now, id: row.id }} depth={row.depth} {drag} open={row.id === open} />
+    <Row ctx={{ session, view, focus, rows, now, date, id: row.id }} depth={row.depth} {drag} open={row.id === open} />
   {/each}
 </div>
 

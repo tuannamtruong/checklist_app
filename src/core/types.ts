@@ -204,7 +204,10 @@ export interface SetOp extends OpBase {
    * due rather than a tick that would take the row out of the list.
    */
   day?: string | null;
-  /** R-2. The repeat period of a timely item; W-7's weekly-or-once of an activity. */
+  /**
+   * R-2. The repeat period of a timely item; W-7's weekly-or-once of an
+   * activity, and W-11/W-12's weekdays and count as `w135x10`.
+   */
   every?: string | null;
   /** W-5. */
   minutes?: number | null;

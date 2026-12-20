@@ -16,7 +16,6 @@ import { dayKey, nextDayKey } from '../core/agenda';
 import { childrenOf, parentOf, rootOf } from '../core/tree';
 import { periodOf, periodLabel } from '../core/timely';
 import { AGENDA, CALENDAR, KINDS, TIMELY, type Kind, type NodeId } from '../core/types';
-import { isWeekly } from '../core/calendar';
 import type { Session } from '../app/Session.svelte';
 import type { ViewState } from '../app/view-state.svelte';
 import type { RowFocus } from './focus.svelte';
@@ -49,8 +48,13 @@ export interface RowActionContext {
    * period lives.
    */
   editRepeat?: () => void;
-  /** W-5 and W-10. Opens the row's duration-and-day editor; absent as above. */
+  /** W-5, W-7, W-10 to W-13. Opens the activity's settings dialog; absent as above. */
   editCalendar?: () => void;
+  /**
+   * W-11. The calendar date this row is drawn under: a weekly activity on
+   * several weekdays is a row in several columns, and each ticks its own.
+   */
+  date?: string | undefined;
 }
 
 export interface RowAction {
@@ -133,27 +137,18 @@ export function rowActions(ctx: RowActionContext): RowAction[] {
       ];
 
   /**
-   * W-5, W-7 and W-10. The row menu's copies of a calendar row's two chips, for
-   * a phone — and the editor is the only way to the day `<select>`.
+   * W-13. The row menu's copy of the settings button, for a phone and a
+   * keyboard — one entry for the one button.
    */
   const calendar: RowAction[] = !inCalendar
     ? []
     : [
         {
           name: 'calendar-edit',
-          label: 'Duration and day',
+          label: 'Settings…',
           menu: true,
           enabled: ctx.editCalendar !== undefined,
           run: () => ctx.editCalendar?.(),
-        },
-        {
-          name: 'calendar-repeat',
-          label: isWeekly(node) ? 'Make it once' : 'Repeat every week',
-          menu: true,
-          enabled: true,
-          run: () => {
-            session.run((t, c) => edit.setEvery(t, c, id, isWeekly(node) ? null : '7d'));
-          },
         },
       ];
 

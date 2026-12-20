@@ -328,8 +328,10 @@ M12's Calendar owes the browser four things a unit test cannot see, and `calenda
 occurrence rule, W-8's carry and W-9's unticking, each at an exact `now`. W-2: the nav entry opens `#/calendar` on one
 day, and its toggle opens `#/calendar/week` on seven. W-3: at 1280px the seven days are seven columns with today the
 leftmost, and at 390px they are seven rows with today on top and nothing overflowing sideways. W-6: ticking an activity
-leaves it on screen, faded, and `#/done` does not list it. W-5 and W-10 ride along: a duration typed in the row's editor
-shows on the row and in the day's total, and the editor's `<select>` moves the activity to another column.
+leaves it on screen, faded, and `#/done` does not list it. W-5, W-10 to W-13 ride along: the row's one `⚙` button opens
+a modal dialog, a duration typed in it shows on the row and in the day's total, its `<select>` moves the activity to
+another column with the dialog still open, and a second weekday with a count puts the activity in a second column and
+shows its last date.
 
 The prototype's `android-bridge.mjs` drives the same page in the same browser with `window.AndroidFolder` replaced by an
 in-page stub, which is how the Android startup path — first-run folder pick, edit, conflict, resolution — is exercised

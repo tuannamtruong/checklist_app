@@ -13,6 +13,7 @@
   import type { ViewState } from '../app/view-state.svelte';
   import type { RowFocus } from './focus.svelte';
   import CalendarDay from './CalendarDay.svelte';
+  import CalendarEditor, { calendarSettings } from './CalendarEditor.svelte';
   import QuickAdd from './QuickAdd.svelte';
 
   let {
@@ -79,5 +80,11 @@
     </div>
   {:else}
     <CalendarDay {session} {view} {focus} {now} date={days[0]!} />
+  {/if}
+
+  {#if calendarSettings.id !== null}
+    {#key calendarSettings.id}
+      <CalendarEditor {session} id={calendarSettings.id} {now} onclose={() => (calendarSettings.id = null)} />
+    {/key}
   {/if}
 </div>

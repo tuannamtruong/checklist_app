@@ -403,16 +403,23 @@ turns that and `now` into the one date in the seven days from today the activity
 unticked is carried into today (`max(day, today)`), and one ticked is on its `ticked` date, so it leaves the view the
 next day. Nothing is written at midnight.
 
-**A tick writes the date it ticked, never `done`.** `tickCalendar` writes `ticked` = the occurrence date, and a row is
-ticked when `ticked === occurrenceOf(node, now)` — so last week's tick of a weekly activity simply stops matching (W-9).
-`setCalendarDay` (W-10) writes `day` and clears `ticked` in one op. `minutes` and `ticked` are ordinary
+**Several weekdays and a count live in `every` (W-11, W-12)** as `w<weekdays>[x<times>]` — `w135x10` — so no new field;
+`7d` still reads as `day`'s weekday. `setCalendarRepeat` writes it with `day` = today, which is where a `w` series and
+its count start, and `lastOccurrence` is where it ends. `occurrencesOf` is every date in the window an activity is on,
+so one row can be in several columns, and `TreeView`'s `date` tells each `Row` which one it is.
+
+**A tick writes the date it ticked, never `done`.** `tickCalendar` writes `ticked` = the occurrence date. A one-time row
+is ticked when `ticked === date`; a weekly one when `date <= ticked`, so last week's tick simply stops matching (W-9) and
+unticking writes the day before. `setCalendarDay` (W-10) writes `day` and clears `ticked` in one op. `minutes` and `ticked` are ordinary
 last-writer-wins fields in `op-log.ts`, `compact.ts`, `conflicts.ts` and `log-view.ts`.
 
 `src/ui/CalendarPage.svelte` is `#/calendar` (today) and `#/calendar/week` (seven `CalendarDay`s,
 `grid-cols-1 lg:grid-cols-7`, today first). `src/ui/CalendarDay.svelte` is one date: a header with the total of its
 unticked minutes, K-8's line filing for that date, and `TreeView` over `CALENDAR` with `calendarIds` as its `only` set —
-so the keyboard stays in one column. `src/ui/CalendarChips.svelte` is the row's `from <weekday>`, duration and repeat
-chips, and `src/ui/CalendarEditor.svelte` the minutes field and day `<select>` they open under the row.
+so the keyboard stays in one column. `src/ui/CalendarChips.svelte` is the row's `from <weekday>` and its one `⚙` button
+(W-13), and `src/ui/CalendarEditor.svelte` the modal `<dialog>` it opens — duration, once or weekly, day or weekdays,
+count. `CalendarPage` draws the dialog off `calendarSettings`, not the row, because a day change moves the row to
+another column.
 
 ### Attributes
 

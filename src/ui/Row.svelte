@@ -23,7 +23,7 @@
   import { rowAbove, rowBelow } from './rows';
   import BodyChip from './BodyChip.svelte';
   import CalendarChips from './CalendarChips.svelte';
-  import CalendarEditor from './CalendarEditor.svelte';
+  import { calendarSettings } from './CalendarEditor.svelte';
   import KindIcon from './KindIcon.svelte';
   import PriorityFlag from './PriorityFlag.svelte';
   import RepeatChip from './RepeatChip.svelte';
@@ -64,7 +64,7 @@
   // W-6. A calendar row's box says whether this occurrence is ticked, and the
   // row fades and stays — `ticked` is never `done`.
   const inCalendar = $derived(rootOf(session.tree, id) === CALENDAR);
-  const ticked = $derived(inCalendar && node !== undefined && isTickedOn(node, ctx.now));
+  const ticked = $derived(inCalendar && node !== undefined && isTickedOn(node, ctx.now, ctx.date));
 
   let input = $state<HTMLInputElement | null>(null);
   let editing = $state(false);
@@ -74,7 +74,6 @@
   /** R-7. The row's repeat editor, opened from the chip or from the menu. */
   let repeatOpen = $state(false);
   /** W-5 and W-10. The row's duration-and-day editor. */
-  let calendarOpen = $state(false);
 
   // A rename that arrives from outside — a peer's, in M2 — must show without
   // stealing what this device is halfway through typing. X-10 with a caret.
@@ -107,7 +106,7 @@
       return;
     }
     if (inCalendar) {
-      session.run((tree, c) => tickCalendar(tree, c, id));
+      session.run((tree, c) => tickCalendar(tree, c, id, ctx.date));
       return;
     }
     const next = rowBelow(ctx.rows, id) ?? rowAbove(ctx.rows, id);
@@ -339,7 +338,7 @@
     {#if inCalendar}
       <!-- W-5, W-7, W-8. Calendar rows only, for the reason the repeat chip is
            Timely's only. -->
-      <CalendarChips {session} {node} now={ctx.now} onedit={() => (calendarOpen = true)} />
+      <CalendarChips {node} now={ctx.now} onedit={() => (calendarSettings.id = id)} />
     {/if}
     <PriorityFlag {session} {id} priority={node.priority} />
 
@@ -348,7 +347,7 @@
         ...ctx,
         editTags: () => (taggingOpen = true),
         editRepeat: () => (repeatOpen = true),
-        editCalendar: () => (calendarOpen = true),
+        editCalendar: () => (calendarSettings.id = id),
       }}
     />
   </div>
@@ -371,9 +370,4 @@
     </div>
   {/if}
 
-  {#if calendarOpen}
-    <div class="pb-1" style="padding-left: {depth * 1.25 + 2.5}rem">
-      <CalendarEditor {session} {id} now={ctx.now} autofocus onclose={() => (calendarOpen = false)} />
-    </div>
-  {/if}
 {/if}

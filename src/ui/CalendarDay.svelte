@@ -73,7 +73,7 @@
     </div>
   {/if}
 
-  <TreeView {session} {view} {focus} parent={CALENDAR} {now} {only} />
+  <TreeView {session} {view} {focus} parent={CALENDAR} {now} {only} {date} />
 
   {#if only.size === 0}
     <p class="px-2 py-2 text-xs text-ink-faint" data-testid="calendar-empty">Nothing planned.</p>

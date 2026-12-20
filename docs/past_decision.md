@@ -1141,12 +1141,43 @@ than the add line.
 A is what keeps B open: nothing about `minutes`, `ticked` or the root presumes there is no link. The reopen condition is
 the same task typed into two lists more than once a week.
 
-### 25.12 What reopens it
+### 25.12 Several weekdays and a count
+
+W-11 and W-12: a weekly activity on more than one weekday, and one that stops after so many occurrences.
+
+| # | Option | What it costs |
+| --- | --- | --- |
+| A | **Both in `every`, as `w<weekdays>[x<times>]` — `w135x10` is Monday, Wednesday and Friday, ten times** — chosen | No new field: `every` already decodes, merges, compacts, raises conflict rows and reads in the log. `7d` stays readable as `day`'s weekday, forever. An older build drops the `w` value at its decoder and keeps the value before it |
+| B | Two new fields, `weekdays` and `times` | Seven places to teach each — `op-log.ts`, `materialise.ts`, `compact.ts`, `conflicts.ts`, `log-view.ts`, `types.ts`, the C-1 restore — and two conflict rows for what is edited as one setting |
+| C | One row per weekday | A Mon/Wed/Fri activity is three titles to keep in step, and a count spread across three rows |
+
+**The count runs from when it is set.** Writing a repeat writes `day` = today in the same op, and a `w` series starts at
+its `day`: the last occurrence is the `times`-th date on or after it carrying one of the weekdays, which is arithmetic
+(`lastOccurrence`) rather than a walk. Counting from creation was the other answer, and it would have made "stop after
+3" on a months-old routine end it the moment it was typed. After the last occurrence the activity leaves the view, as a
+ticked one-time activity in the past does — nothing writes that either.
+
+**A tick still writes one date.** On a weekly activity every occurrence up to `ticked` reads as ticked, so ticking
+Wednesday's leaves Monday's ticked, and unticking an occurrence writes the day before it. A list of ticked dates —
+[§25.3 What a tick writes](#253-what-a-tick-writes) D — is what would tick each occurrence on its own, and it changes
+`ticked`'s shape under every older build. The reopen condition is ticking ahead and wanting the earlier one left open.
+
+### 25.13 One settings button
+
+W-13 replaces the row's `⏱` chip and `↻` toggle with one `⚙` button opening a modal `<dialog>`. The row has a seventh of
+the page at `lg`, and two chips were two of its widest things; the button reads as a summary — the duration and `↻` — so
+nothing the chips said is lost. The dialog is drawn by `CalendarPage`, not by the row: a day `<select>` moves the row to
+another column, and a dialog the row owned closed under the control that moved it. A native `<dialog>` gives the top
+layer, Escape and the focus trap for nothing.
+
+### 25.14 What reopens it
 
 - **Fortnightly, or any period but a week.** `occurrenceOf` reads every period as weekly; a real use for another is a
   one-line change to the occurrence rule, and `every` already carries the count.
 - **The day `<select>` used more than the add line.** Then dragging between columns is worth teaching T-14 that a drop
   target can be a date — [§25.10 Changing the day](#2510-changing-the-day) B.
+- **Ticking ahead, and wanting the earlier occurrence left open.** Then `ticked` becomes a set of dates —
+  [§25.12 Several weekdays and a count](#2512-several-weekdays-and-a-count).
 - **The same task typed into two lists more than once a week.** That is the link of
   [§25.11 Linking to a tree task or a Timely item](#2511-linking-to-a-tree-task-or-a-timely-item) B.
 - **Wanting last week's one-time activities back.** Search finds them today; an archive of past occurrences is the next

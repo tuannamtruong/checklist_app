@@ -80,6 +80,8 @@ describe('the period on the wire — R-2', () => {
     { op: 'set', id: 'n_2', title: 'Plants', every: '5d', c: 5, at: 500, dev: DEV },
     { op: 'set', id: 'n_2', day: '2026-09-13', c: 6, at: 600, dev: DEV },
     { op: 'set', id: 'n_2', every: null, c: 7, at: 700, dev: DEV },
+    // W-11 and W-12: a calendar repeat rides the same field.
+    { op: 'set', id: 'n_2', every: 'w135x10', c: 8, at: 800, dev: DEV },
   ];
 
   it('survives a round trip, third root and all', () => {
@@ -87,7 +89,7 @@ describe('the period on the wire — R-2', () => {
   });
 
   it('drops a period it cannot read, rather than the line carrying it', () => {
-    for (const every of ['2 weeks', '0d', '5w', 5]) {
+    for (const every of ['2 weeks', '0d', '5w', 5, 'w7', 'w1x0']) {
       const line = JSON.stringify({ op: 'set', id: 'n_2', title: 'Plants', every, c: 5, at: 500 });
       const back = decodeLog(`${JSON.stringify(header)}\n${line}\n`)!;
       expect(back.ops[0]).toMatchObject({ title: 'Plants' });

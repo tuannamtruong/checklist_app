@@ -60,7 +60,7 @@ and never replays per read — [sync-flow.md §4.6 The decision](sync-flow.md#46
 | `orderBy` | device id | The device that minted `order`, and the sort tiebreak |
 | `deleted` | boolean | T-7. Absence and deletion must stay distinguishable |
 | `day` | `YYYY-MM-DD` or null | G-2. The day an agenda item is filed for, the day a timely item is next due, and a calendar activity's date — or, for a repeating one, its weekday (W-7). Null on every row in the tree. It is what makes G-3's rollover and R-4's countdown reads rather than writes |
-| `every` | `<n>d`, `<n>m` or null | R-2. How often a timely item repeats, and null everywhere else. `src/core/timely.ts` is the only module that spells the shape. A calendar activity reads any period as weekly and null as one-time — W-7 |
+| `every` | `<n>d`, `<n>m`, `w<weekdays>[x<n>]` or null | R-2. How often a timely item repeats, and null everywhere else. `src/core/timely.ts` spells the period shape and `src/core/calendar.ts` the `w` shape. A calendar activity reads any value as weekly and null as one-time — W-7; `w135x10` is Mon, Wed, Fri, ten times — W-11, W-12 |
 | `minutes` | integer 1–1440 or null | W-5. A calendar activity's duration, and null everywhere else |
 | `ticked` | `YYYY-MM-DD` or null | W-6. The date of the calendar occurrence last ticked. An activity is ticked on date D when `ticked` is D, so last week's tick stops matching with no write — W-9 |
 | `deletedAt` | timestamp or null | |
@@ -762,8 +762,9 @@ that is not a log, so a picture is read when it is drawn and not before.
 
 A fourth list outside the tree: a checklist divided by weekday. An activity has a duration and no start time, and a day
 is a stack of them. The nav entry opens today; one control widens it to seven days, today first and the day six days on
-last. A ticked activity fades and stays where it is. An activity either repeats every week on its weekday or happens
-once. [past_decision.md §25 Calendar](past_decision.md#25-calendar) is what this was chosen over.
+last. A ticked activity fades and stays where it is. An activity either repeats every week, on one weekday or several
+and forever or so many times, or happens once; one button on the row opens all of it.
+[past_decision.md §25 Calendar](past_decision.md#25-calendar) is what this was chosen over.
 
 | ID | Requirement | State | Where / test |
 | --- | --- | --- | --- |
@@ -771,18 +772,22 @@ once. [past_decision.md §25 Calendar](past_decision.md#25-calendar) is what thi
 | W-2 | The nav entry sits under Timely, above the rule. `#/calendar` shows today only; `#/calendar/week` shows seven days | ✅ | `src/ui/Shell.svelte`'s corner block, `src/app/router.svelte.ts`, `src/ui/CalendarPage.svelte`. `router.svelte.test.ts`, `scripts/ui-smoke.mjs` |
 | W-3 | The week starts at today and runs six days on — today first, as the left column at `lg` and the top row below it | ✅ | `weekDays` in `src/core/calendar.ts`; `grid-cols-1 lg:grid-cols-7` in `src/ui/CalendarPage.svelte`. `calendar.test.ts`, `scripts/ui-smoke.mjs` at two widths |
 | W-4 | A day is its activities stacked in sibling order. Nothing carries a start time | ✅ | `calendarIds` in `src/core/calendar.ts` is the `only` set `src/ui/CalendarDay.svelte` hands `TreeView`, so the order is T-2's. `calendar.test.ts` |
-| W-5 | An activity carries a duration in minutes, shown on its row; a day's header shows the total of its unticked ones | ✅ | `minutes` on the node, written by `setMinutes` in `src/core/edit.ts`; `formatMinutes` and `dayTotal` in `src/core/calendar.ts`; the chip in `src/ui/CalendarChips.svelte` opens `src/ui/CalendarEditor.svelte`. `calendar.test.ts`, `edit.test.ts`, `scripts/ui-smoke.mjs` |
-| W-6 | Ticking an activity fades it and leaves it in place. It is never `done` and never in the Done view | ✅ | `tickCalendar` in `src/core/edit.ts` writes `ticked`, never `done`; `isTickedOn` in `src/core/calendar.ts` is what `src/ui/Row.svelte` draws. `edit.test.ts`, `scripts/ui-smoke.mjs` |
-| W-7 | An activity repeats weekly on its weekday or happens once, and the row toggles between the two | ✅ | `every` — any period reads as weekly, null as once — and `day`'s weekday is the weekday. The `↻` chip in `src/ui/CalendarChips.svelte` writes `7d` or null through `setEvery`. A new activity repeats. `calendar.test.ts`, `scripts/ui-smoke.mjs` |
+| W-5 | An activity carries a duration in minutes, shown on its row; a day's header shows the total of its unticked ones | ✅ | `minutes` on the node, written by `setMinutes` in `src/core/edit.ts`; `formatMinutes` and `dayTotal` in `src/core/calendar.ts`; the `⚙` button in `src/ui/CalendarChips.svelte` shows it and opens `src/ui/CalendarEditor.svelte` (W-13). `calendar.test.ts`, `edit.test.ts`, `scripts/ui-smoke.mjs` |
+| W-6 | Ticking an activity fades it and leaves it in place. It is never `done` and never in the Done view | ✅ | `tickCalendar` in `src/core/edit.ts` writes `ticked`, never `done`; `isTickedOn` in `src/core/calendar.ts` is what `src/ui/Row.svelte` draws, for the date its column is (`date` on `RowActionContext`). `edit.test.ts`, `scripts/ui-smoke.mjs` |
+| W-7 | An activity repeats weekly or happens once, and the settings dialog switches between the two | ✅ | `every` — any value reads as weekly, null as once. `7d` is `day`'s weekday; the `w` shape is W-11's. The dialog's radio writes `setCalendarRepeat` in `src/core/edit.ts`; making it once files it on its next occurrence with the tick cleared. A new activity repeats. `calendar.test.ts`, `scripts/ui-smoke.mjs` |
 | W-8 | A one-time activity left unticked after its day appears in today; a ticked one in the past leaves the view. Neither writes anything at midnight | ✅ | `occurrenceOf` in `src/core/calendar.ts`: `max(day, today)` unticked, the `ticked` date ticked. The row says `from <weekday>` when carried. `calendar.test.ts` |
-| W-9 | A repeating activity ticked this week is unticked next week, with no write | ✅ | `isTickedOn` compares `ticked` with this week's occurrence date. `calendar.test.ts` |
-| W-10 | The row changes which day of the week an activity is on | ✅ | A `<select>` of the seven days in `src/ui/CalendarEditor.svelte`, opened from the row menu, writing `setCalendarDay` in `src/core/edit.ts` — `day`, and `ticked` cleared, in one `set`. `edit.test.ts`, `scripts/ui-smoke.mjs` |
+| W-9 | A repeating activity ticked this week is unticked next week, with no write | ✅ | `isTickedOn`: every weekly occurrence on or before `ticked` reads as ticked, and next week's are later. `calendar.test.ts` |
+| W-10 | The settings dialog changes which day a one-time activity is on | ✅ | A `<select>` of the seven days in `src/ui/CalendarEditor.svelte`, writing `setCalendarDay` in `src/core/edit.ts` — `day`, and `ticked` cleared, in one `set`. A weekly one picks weekdays instead — W-11. `edit.test.ts`, `scripts/ui-smoke.mjs` |
+| W-11 | A weekly activity repeats on one or more weekdays, and shows in each of their columns. Ticking one occurrence ticks every earlier one; unticking one unticks every later one | ✅ | `every` as `w<weekdays>` (0 Sunday), `parseRepeat`/`formatRepeat`/`occurrencesOf` in `src/core/calendar.ts`; seven toggles in `src/ui/CalendarEditor.svelte`, at least one always on. A tick writes the occurrence date, an untick the day before it — `tickCalendar`. [past_decision.md §25.12 Several weekdays and a count](past_decision.md#2512-several-weekdays-and-a-count). `calendar.test.ts`, `op-log.test.ts`, `scripts/ui-smoke.mjs` |
+| W-12 | A weekly activity can stop after N occurrences, counted from when the repeat was set; after the last it leaves the view. Empty is forever | ✅ | `x<times>` on the `w` shape, 1–999; `setCalendarRepeat` writes `day` = today with it, and `lastOccurrence` bounds `occurrencesOf`. The dialog shows the last date. `calendar.test.ts`, `scripts/ui-smoke.mjs` |
+| W-13 | One button on the row opens every setting of an activity — duration, once or weekly, the day or the weekdays, the count — in a modal dialog; the row menu has the same one entry | ✅ | The `⚙` button in `src/ui/CalendarChips.svelte`, which reads as the duration and `↻`; `calendarSettings` in `src/ui/CalendarEditor.svelte` is the open id, and `src/ui/CalendarPage.svelte` draws the `<dialog>` so a row moving column does not close it. `calendar-edit` in `src/ui/actions.ts`. [past_decision.md §25.13 One settings button](past_decision.md#2513-one-settings-button). `actions.test.ts`, `scripts/ui-smoke.mjs` |
 
-**An occurrence is a read.** A weekly activity occurs once in any seven days from today, on the date whose weekday is
-its `day`'s; a one-time activity occurs on its `day`, or today if that has passed and it is still unticked, or on the
-date it was ticked. `occurrenceOf` is that sentence. The tick writes the occurrence's date into `ticked`, so "ticked" is
-`ticked === occurrenceOf(node, now)` — next week's occurrence is a different date and the box is empty again, which is
-W-9 with nothing written, on any device, at any midnight.
+**An occurrence is a read.** A weekly activity occurs once in any seven days from today on each of its weekdays — from
+its `day` and up to its last occurrence when it is a `w` series with a count; a one-time activity occurs on its `day`,
+or today if that has passed and it is still unticked, or on the date it was ticked. `occurrencesOf` is that sentence.
+The tick writes the occurrence's date into `ticked`, so "ticked" is `ticked === date` once and `date <= ticked` weekly —
+next week's occurrences are later dates and the box is empty again, which is W-9 with nothing written, on any device, at
+any midnight.
 
 **A column is a seventh of the page, so a calendar row wraps.** At `lg` a day is about 130px wide: the row draws no
 disclosure (it never holds anything), keeps the checkbox and the title on one line, and lets its chips wrap under them.
@@ -1557,7 +1562,7 @@ Drag came off the list in the same way at M5 and is now T-14: the tree already m
 turned out to be a second caller of it rather than a mechanism. What stayed off is a *move-to picker* — a dialog naming
 every possible destination is a second navigation to build and to test, and the gesture people reach for is the drag.
 
-Calendar (W-1 to W-10) is not Google Calendar sync and does not move it off this list. It is a fourth list of rows in
+Calendar (W-1 to W-13) is not Google Calendar sync and does not move it off this list. It is a fourth list of rows in
 the op log, with durations and no start times, and it talks to no calendar service: a provider's API is the one thing
 the sync design refuses — [§7.3 Fixed constraints](#73-fixed-constraints).
 
@@ -1580,7 +1585,7 @@ the sync design refuses — [§7.3 Fixed constraints](#73-fixed-constraints).
 | M9 | Today and Tomorrow | **Closed.** G-1 to G-7 — [§4.4 Today and Tomorrow](#44-today-and-tomorrow) — two lists that are not the tree, and the first milestone since M6 to touch the payload: one parent that is not a node and one field, `day`. What it did *not* add is a write nobody made — the rollover is a date comparison at read time, so nothing happens at midnight on any device. It also carried T-17's second level in the sidebar and X-28's shorter corner, both of which are what made room for two more nav entries |
 | M10 | Timely | **Closed.** R-1 to R-8 — [§4.5 Timely](#45-timely) — a third list outside the tree, for the check items that come back rather than get finished. It is M9's shape a second time and costs almost as little: one more parent that is not a node, one more field (`every`), and a tick that writes the `day` M9 already added instead of writing `done`. Nothing happens at midnight here either — an item is due because a date comparison says so. It also carried X-32, the corner's link taking the width its neighbours already had |
 | M11 | Fewer modes | **Closed.** Finding rows by tag left the tree for a page of its own, `#/tags` (A-4, A-7), which withdrew A-6 and made A-5 a route rather than a stored set; the keyboard reference left the row menu for the settings screen (X-33), and the menu kept the edits alone (X-34). Nothing here changed the payload |
-| M12 | Calendar | **Closed.** W-1 to W-10 — [§4.7 Calendar](#47-calendar) — a fourth list outside the tree: activities with a duration, divided by weekday, today or seven days from today. M10's shape again — one more parent that is not a node — and two last-writer-wins fields, `minutes` and `ticked`. A tick writes the date it ticked, so a weekly activity is unticked next week because the date stops matching, and a one-time activity left undone is in today because a comparison says so: nothing is written at midnight |
+| M12 | Calendar | **Closed.** W-1 to W-13 — [§4.7 Calendar](#47-calendar) — a fourth list outside the tree: activities with a duration, divided by weekday, today or seven days from today. M10's shape again — one more parent that is not a node — and two last-writer-wins fields, `minutes` and `ticked`. A tick writes the date it ticked, so a weekly activity is unticked next week because the date stops matching, and a one-time activity left undone is in today because a comparison says so: nothing is written at midnight |
 
 M2 is closed against a folder, not against a provider. The three adapters it added are the three methods every other
 adapter already offers, so what remains untested is the client underneath them, and observing that needs a Windows and

@@ -14,7 +14,7 @@
 // the winner, so the row disappears — which is why the buttons on it are
 // ordinary edits rather than a resolution protocol.
 
-import { formatMinutes } from './calendar';
+import { formatMinutes, parseRepeat, repeatLabel } from './calendar';
 import { compareOps } from './materialise';
 import { opVectors, type DeviceOps } from './merge';
 import { concurrent } from './sclock';
@@ -285,7 +285,10 @@ export function describeValue(field: ConflictField, value: FieldValue, tree: Res
   }
   // R-2. A period reads as the words the row and the menu already use for it.
   if (field === 'every') {
-    const period = parsePeriod(typeof value === 'string' ? value : null);
+    const every = typeof value === 'string' ? value : null;
+    const repeat = parseRepeat(every);
+    if (repeat !== null) return repeatLabel(repeat);
+    const period = parsePeriod(every);
     return period === null ? 'no repeat' : periodLabel(period);
   }
   // W-5 and W-6, in the words the row uses.

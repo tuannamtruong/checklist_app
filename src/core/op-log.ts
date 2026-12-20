@@ -12,6 +12,7 @@
 import { isMinutes } from './calendar';
 import { cleanTags } from './tags';
 import { isPeriod } from './timely';
+import { isRepeat } from './calendar';
 import {
   KINDS,
   PRIORITIES,
@@ -180,7 +181,7 @@ function parseOp(line: string, dev: DeviceId): Op | null {
       if (isDay(value['day']) || value['day'] === null) op.day = value['day'] as string | null;
       // R-2, and the same read `day` gets: a period this build cannot parse is
       // a field the line did not write, rather than a line that did not parse.
-      if (isPeriod(value['every']) || value['every'] === null) {
+      if (isPeriod(value['every']) || isRepeat(value['every']) || value['every'] === null) {
         op.every = value['every'] as string | null;
       }
       // W-5 and W-6, the same read again: a value out of shape is a field the

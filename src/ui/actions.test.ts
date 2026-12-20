@@ -226,7 +226,7 @@ describe('a calendar row — W-1, W-5, W-7, W-10', () => {
     expect(actionNamed(actions, 'indent')!.enabled).toBe(false);
   });
 
-  it('opens the duration-and-day editor from the menu, and only with one to open', () => {
+  it('opens the settings dialog from the menu, and only with one to open', () => {
     const id = activity();
     expect(actionNamed(menuActions(context(id, CALENDAR)), 'calendar-edit')!.enabled).toBe(false);
     let opened = false;
@@ -235,15 +235,10 @@ describe('a calendar row — W-1, W-5, W-7, W-10', () => {
     expect(opened).toBe(true);
   });
 
-  it('toggles weekly and once from the menu — W-7', () => {
+  it('offers one settings entry and no repeat toggle — W-13', () => {
     const id = activity();
-    const entry = actionNamed(menuActions(context(id, CALENDAR)), 'calendar-repeat')!;
-    expect(entry.label).toBe('Make it once');
-    entry.run();
-    expect(session.tree.nodes[id]!.every).toBeNull();
-    expect(actionNamed(menuActions(context(id, CALENDAR)), 'calendar-repeat')!.label).toBe(
-      'Repeat every week',
-    );
+    expect(actionNamed(menuActions(context(id, CALENDAR)), 'calendar-edit')!.label).toBe('Settings…');
+    expect(actionNamed(rowActions(context(id, CALENDAR)), 'calendar-repeat')).toBeUndefined();
   });
 
   it('leaves every other list without either entry', () => {

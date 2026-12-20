@@ -10,7 +10,7 @@
 // this device's file, so the ops here are the survivors rather than the history.
 // The page says so; this module only reports what it was handed.
 
-import { formatMinutes } from './calendar';
+import { formatMinutes, parseRepeat, repeatLabel } from './calendar';
 import { parsePeriod, periodLabel } from './timely';
 import {
   AGENDA,
@@ -90,7 +90,9 @@ function setDetail(op: Extract<Op, { op: 'set' }>): string {
   // four priorities rather than numbering them.
   if (op.every !== undefined) {
     const period = parsePeriod(op.every);
-    parts.push(period === null ? 'stopped repeating' : `repeats ${periodLabel(period)}`);
+    const repeat = parseRepeat(op.every);
+    if (repeat !== null) parts.push(`repeats ${repeatLabel(repeat)}`);
+    else parts.push(period === null ? 'stopped repeating' : `repeats ${periodLabel(period)}`);
   }
   // W-5 and W-6.
   if (op.minutes !== undefined) {
