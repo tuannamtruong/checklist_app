@@ -74,6 +74,87 @@ SEGMENT = re.compile(r"^[A-Za-z0-9._-]{1,120}$")
 # file (S-3) outright -- architecture.md 4.
 PICTURES = "pictures"
 
+# PF-3. When the code this process loaded was written. A helper launched from a
+# newer bundle finds the port taken and exits (`already_running`), so the one
+# answering can be older than the serve.py beside it -- and only it can say so.
+CODE_STAMP = Path(__file__).stat().st_mtime
+
+# --------------------------------------------------- what the log is told
+
+
+def code_stale() -> bool:
+    try:
+        return Path(__file__).stat().st_mtime != CODE_STAMP
+    except OSError:
+        return False
+
+
+def holders(*paths: Path) -> str:
+    """PF-3: what Windows says has these files open, for the log and nothing else.
+
+    The Restart Manager is what Explorer's own "file in use" dialog asks. Any
+    failure, and every other OS, is an empty answer: a diagnosis must never cost
+    the write it is about.
+    """
+    if os.name != "nt":
+        return ""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class UniqueProcess(ctypes.Structure):
+            _fields_ = [("pid", wintypes.DWORD), ("started", wintypes.FILETIME)]
+
+        class ProcessInfo(ctypes.Structure):  # RM_PROCESS_INFO
+            _fields_ = [
+                ("process", UniqueProcess),
+                ("app", wintypes.WCHAR * 256),
+                ("service", wintypes.WCHAR * 64),
+                ("type", ctypes.c_int),
+                ("status", wintypes.ULONG),
+                ("session", wintypes.DWORD),
+                ("restartable", wintypes.BOOL),
+            ]
+
+        rm = ctypes.WinDLL("rstrtmgr")
+        session = wintypes.DWORD()
+        if rm.RmStartSession(ctypes.byref(session), 0, ctypes.create_unicode_buffer(33)) != 0:
+            return ""
+        try:
+            names = (wintypes.LPCWSTR * len(paths))(*(str(path) for path in paths))
+            if rm.RmRegisterResources(session, len(paths), names, 0, None, 0, None) != 0:
+                return ""
+            needed, count, reasons = wintypes.UINT(), wintypes.UINT(8), wintypes.DWORD()
+            found = (ProcessInfo * 8)()
+            if rm.RmGetList(session, ctypes.byref(needed), ctypes.byref(count), found, ctypes.byref(reasons)) != 0:
+                return f"{needed.value} processes" if needed.value else ""
+            return ", ".join(f"{info.app} ({info.process.pid})" for info in found[: count.value])
+        finally:
+            rm.RmEndSession(session)
+    except Exception:  # noqa: BLE001 - the log's question, never the write's
+        return ""
+
+
+def server_timing(rename: dict | None = None) -> dict:
+    """PF-3's header: which code is answering and, for a write, what its rename cost.
+
+    Server-Timing rather than the body, so the adapter learns nothing new: the
+    page's resource timing hands it to the perf log. `tries` is a count, sent as
+    `dur` so it arrives as a number.
+    """
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(CODE_STAMP))
+    parts = [f'helper;desc="{stamp}"']
+    if code_stale():
+        parts.append('stale;desc="serve.py on disk is newer than this process"')
+    if rename is not None:
+        parts += [f"replace;dur={rename['ms']}", f"tries;dur={rename['tries']}"]
+        if rename["held"]:
+            # A header is Latin-1, and a quoted-string ends at a quote.
+            held = rename["held"].encode("ascii", "replace").decode().replace('"', "'").replace("\\", "/")
+            parts.append(f'held;desc="{held}"')
+    return {"Server-Timing": ", ".join(parts)}
+
+
 # --------------------------------------------------------------- the shell
 
 # X-15 -- architecture.md 4.1. The page may ask for one thing beyond the folder
@@ -162,7 +243,8 @@ class Folder:
             # One skipped cycle; the next poll takes it whole -- S-7.
             return None
 
-    def write(self, rel: str, data: bytes) -> None:
+    def write(self, rel: str, data: bytes) -> dict:
+        """Returns PF-3's account of the rename: tries, ms, and who held the file."""
         path = self.resolve(rel)
         path.parent.mkdir(parents=True, exist_ok=True)
         # Write-then-rename, which is S-8's half of the bargain on this side: a
@@ -174,19 +256,29 @@ class Folder:
         # os.replace find it already moved -- a 500.
         tmp = path.with_name(f".{path.name}.{threading.get_ident()}.tmp")
         tmp.write_bytes(data)
+        start = time.monotonic()
+
+        def ms() -> int:
+            return round((time.monotonic() - start) * 1000)
+
+        held = ""
         try:
             # On Windows the cloud client, the indexer or an antivirus scan
             # holds the destination open for a moment after every change, and
             # os.replace then fails with access denied / sharing violation
             # (WinError 5 / 32) -- a 500 for what is only a busy file. It frees
             # it within a second, so wait for that rather than fail the write.
-            for wait in (0.05, 0.1, 0.2, 0.4, 0.8, 1.6):
+            # PF-3: who held it is asked while it is still held, at the refusal.
+            for tries, wait in enumerate((0.05, 0.1, 0.2, 0.4, 0.8, 1.6, None), 1):
                 try:
                     os.replace(tmp, path)
-                    return
-                except PermissionError:
+                    return {"tries": tries, "ms": ms(), "held": held}
+                except PermissionError as err:
+                    held = held or holders(path, tmp)
+                    if wait is None:
+                        named = held or "nothing Windows could name"
+                        raise PermissionError(f"{err}; {tries} tries over {ms()} ms, held by {named}") from err
                     time.sleep(wait)
-            os.replace(tmp, path)
         finally:
             tmp.unlink(missing_ok=True)
 
@@ -218,8 +310,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def _json(self, status: int, payload) -> None:
-        self._send(status, MIME[".json"], json.dumps(payload).encode())
+    def _json(self, status: int, payload, extra: dict | None = None) -> None:
+        self._send(status, MIME[".json"], json.dumps(payload).encode(), extra)
 
     def _same_origin(self) -> bool:
         """Refuse folder calls from any page that is not the one we served.
@@ -269,10 +361,10 @@ class Handler(BaseHTTPRequestHandler):
     def _info(self) -> None:
         """The one question startup asks -- architecture.md 4's flowchart."""
         if Handler.folder is None:
-            return self._json(200, {"configured": False})
+            return self._json(200, {"configured": False}, server_timing())
         root = Handler.folder.root
         # The folder's own name, never a path assembled here -- code-standard 1.
-        self._json(200, {"configured": True, "name": root.name})
+        self._json(200, {"configured": True, "name": root.name}, server_timing())
 
     def _file(self, rel: str) -> None:
         folder = self._folder()
@@ -287,8 +379,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if self.command == "PUT":
             length = int(self.headers.get("Content-Length") or 0)
-            folder.write(rel, self.rfile.read(length) if length else b"")
-            return self._json(200, {"ok": True})
+            rename = folder.write(rel, self.rfile.read(length) if length else b"")
+            return self._json(200, {"ok": True}, server_timing(rename))
 
         if self.command == "DELETE":
             folder.remove(rel)

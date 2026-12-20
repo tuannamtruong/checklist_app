@@ -1,6 +1,8 @@
 # Helper write fails with 500 while MEGAsync uploads the log
 
-Diagnosed 2026-11-25. Open — nothing is fixed yet.
+Diagnosed 2026-11-25. Candidate fix 1 shipped in `d353246` on 2026-12-20, and the 500 came back the same day from a
+helper still running the code from before it — [§7 Seen again on 2026-12-20](#7-seen-again-on-2026-12-20). Candidate 2
+is still open.
 
 ## 1. Symptom
 
@@ -77,3 +79,45 @@ The next time the banner appears, the failed PUT in Firefox DevTools → Network
 2. Make `compactionDue` count only devices that are still active, so compaction fires and the file drops to roughly 0.25
    MB. This narrows the window rather than closing it, and changing the trigger means updating
    [sync-flow.md §4.8.3 When it runs](../sync-flow.md#483-when-it-runs) first.
+
+## 7. Seen again on 2026-12-20
+
+The banner came back with the same `[WinError 5]`, and PF-1's log in the folder holds the write. It failed in 74 ms
+rather than after the 3.1 s of retries `d353246` added, and the `.tmp` it names has no thread id in it, which every
+write since `d353246` has:
+
+```text
+{"k":"bridge","m":"write","n":"checklist.0c735ed0.ops.jsonl","ms":74,"err":"... 500 ([WinError 5] Zugriff verweigert:
+ 'D:\\MEGA\\Checklist\\MainApp\\.checklist.0c735ed0.ops.jsonl.tmp' -> '...\\checklist.0c735ed0.ops.jsonl')"}
+```
+
+The process answering on 38531 was started at login, at 09:52, and `D:\Ultilities\checklist-windows\serve.py` was
+replaced at 12:12. A helper launched from the new bundle never takes over: `already_running` in `serve.py` finds the
+port taken, opens the browser on the old one and exits. So updating the bundle changes nothing until the old process
+goes — a reboot, or `POST /api/quit`. The log is 3.26 MB by now, up from 2.6 MB, so candidate 2's reason has grown too.
+
+PF-3 makes the next one readable from the log alone —
+[requirements.md §13 Performance budget](../requirements.md#13-performance-budget). Every write answers with a `k:
+"helper"` line:
+
+| Field | What it says |
+| --- | --- |
+| `replace` | How long the rename took, retries and waits included, in ms |
+| `tries` | How many renames it took. 1 is the normal case; anything more is MEGA, or something like it, holding the file |
+| `held` | What Windows' Restart Manager names as holding the file when the first try was refused, such as `MEGAsync (1234)` |
+| `helper` | The date of the `serve.py` the running process loaded |
+| `stale` | Present when the `serve.py` on disk is newer than that: the case above |
+
+A write that fails after its last try says how many tries, over how long and who held the file in its error text, on the
+`bridge` line PF-1 already writes.
+
+Two scripts check that half by half. `scripts/helper-held.py` runs the helper's own `Folder.write` under the bundle's
+Python against a file this process holds open, in Windows' temp: held for 300 ms, it lands on the fourth try and names
+`Python (<pid>)`; held for good, it fails after 7 tries over 3.2 s and names the same. `scripts/helper-perf.mjs` runs a
+copy of `serve.py` on 38532 with Chromium in front of it and reads the `helper` lines back out of the perf log, `stale`
+included:
+
+```bash
+/mnt/d/Ultilities/checklist-windows/python/python.exe "$(wslpath -w scripts/helper-held.py)"
+NODE_PATH=/home/nam/.npm/_npx/e41f203b7505f1fb/node_modules node scripts/helper-perf.mjs
+```

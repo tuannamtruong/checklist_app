@@ -92,6 +92,9 @@ export function httpFolder(base = BASE): FolderAdapter {
         body: content,
       });
       if (!response.ok) throw await failed('writing', name, response);
+      // Read to the end: a response whose body is never read never reaches the
+      // page's resource timing, and PF-3's line rides on its Server-Timing.
+      await response.text();
     },
 
     async remove(name) {

@@ -33,6 +33,21 @@ function clock(): number {
   return performance.timeOrigin + performance.now();
 }
 
+/**
+ * PF-3. The Windows helper's `Server-Timing` as one line, or null for a response
+ * it did not annotate — every one it did carries `helper`. A metric with a
+ * description is that text; one without is its duration, which is how `tries`
+ * arrives as a number.
+ */
+export function helperEntry(
+  url: string,
+  timing: readonly { name: string; duration: number; description: string }[],
+): Entry | null {
+  if (!timing.some((metric) => metric.name === 'helper')) return null;
+  const metrics = timing.map((metric) => [metric.name, metric.description || Math.round(metric.duration)]);
+  return { k: 'helper', n: new URL(url).pathname, ...Object.fromEntries(metrics) };
+}
+
 class PerfLog {
   on = $state(storage()?.getItem(SWITCH_KEY) === '1');
   private lines: string[] = [];
@@ -107,10 +122,13 @@ class PerfLog {
 
   private observe(): void {
     if (this.observers.length > 0 || typeof PerformanceObserver === 'undefined') return;
-    const watch = (type: string, options: PerformanceObserverInit, map: (e: PerformanceEntry) => Entry) => {
+    const watch = (type: string, options: PerformanceObserverInit, map: (e: PerformanceEntry) => Entry | null) => {
       if (!PerformanceObserver.supportedEntryTypes?.includes(type)) return;
       const observer = new PerformanceObserver((list) => {
-        for (const e of list.getEntries()) this.record(map(e));
+        for (const e of list.getEntries()) {
+          const entry = map(e);
+          if (entry) this.record(entry);
+        }
       });
       observer.observe(options);
       this.observers.push(observer);
@@ -130,6 +148,9 @@ class PerfLog {
         ms: Math.round(e.duration),
       };
     });
+    watch('resource', { type: 'resource', buffered: true }, (e) =>
+      helperEntry(e.name, (e as PerformanceResourceTiming).serverTiming ?? []),
+    );
   }
 
   private unobserve(): void {

@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { folderContract } from '../adapters/conformance';
 import { memoryFolder } from '../adapters/memory-folder';
-import { perfLog, timedFolder } from './perf-log.svelte';
+import { helperEntry, perfLog, timedFolder } from './perf-log.svelte';
 
 afterEach(() => {
   perfLog.setOn(false);
@@ -61,5 +61,29 @@ describe('perf log', () => {
     const broken = { ...memoryFolder(), write: () => Promise.reject(new Error('folder helper: 500 (busy)')) };
     await expect(timedFolder(broken).write('checklist.1111aaaa.ops.jsonl', 'x')).rejects.toThrow('busy');
     expect(JSON.parse(perfLog.text)).toMatchObject({ k: 'bridge', m: 'write', err: 'Error: folder helper: 500 (busy)' });
+  });
+
+  it('turns the helper’s Server-Timing into one line, and ignores any other server’s — PF-3', () => {
+    const metric = (name: string, duration = 0, description = '') => ({ name, duration, description });
+    const url = 'http://localhost:38531/folder/file/checklist.0c735ed0.ops.jsonl';
+    expect(
+      helperEntry(url, [
+        metric('helper', 0, '2026-12-20T12:12:09'),
+        metric('stale', 0, 'serve.py on disk is newer than this process'),
+        metric('replace', 412.4),
+        metric('tries', 4),
+        metric('held', 0, 'MEGAsync (1234)'),
+      ]),
+    ).toEqual({
+      k: 'helper',
+      n: '/folder/file/checklist.0c735ed0.ops.jsonl',
+      helper: '2026-12-20T12:12:09',
+      stale: 'serve.py on disk is newer than this process',
+      replace: 412,
+      tries: 4,
+      held: 'MEGAsync (1234)',
+    });
+    expect(helperEntry(url, [metric('cfL4', 3)])).toBeNull();
+    expect(helperEntry(url, [])).toBeNull();
   });
 });

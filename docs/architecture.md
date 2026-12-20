@@ -310,7 +310,10 @@ in. Changing folders later is `folder.txt` — edit it, or delete it and run `Se
 
 The helper serves `web/` and exposes `/folder/info`, `/folder/list` and `/folder/file/<name>` — exactly the three
 methods `src/adapters/http-folder.ts` calls, and nothing more. It is stdlib-only, which is what lets an embeddable
-Python run it with no pip.
+Python run it with no pip. Its answers to `/folder/info` and to a write carry a `Server-Timing` header: what the rename
+cost, who held the file and which code is answering. That is PF-3's half of the performance log, sent as a header so the
+adapter learns nothing new and the page's own resource timing hands it to the log —
+[requirements.md §13 Performance budget](requirements.md#13-performance-budget).
 
 Two costs come with running both:
 
